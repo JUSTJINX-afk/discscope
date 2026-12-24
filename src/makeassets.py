@@ -1,4 +1,4 @@
-"""Bakes the DiscScope font (from makefont.py) and the program icon."""
+"""Bakes the DiscScope font (from makefont.py) into font.h."""
 import os
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageFont
@@ -41,12 +41,3 @@ sizes = styles
 out.write("static const int fontCap[]={%s};\n" % ",".join(map(str, caps)))
 out.write("static const Glyph glyphs[%d][224]={%s};\n" % (len(sizes), ",\n".join(tables)))
 out.write("static const unsigned char fontBits[]={%s};\n" % ",".join(map(str, data)))
-n = 256; im = Image.new("RGBA", (n, n))
-for y in range(n):
-    for x in range(n):
-        dx, dy = (x-127.5)/122, (y-127.5)/122; r = (dx*dx+dy*dy)**.5
-        if r < 1:
-            l = max(0, 1-((dx+.3)**2+(dy+.3)**2)**.5/1.35)**1.3
-            im.putpixel((x, y), (int(20+130*l), int(20+130*l), int(60+195*l), 255))
-ImageDraw.Draw(im).polygon([(96, 70), (96, 186), (194, 128)], fill=(255, 255, 255, 255))
-im.save("app.ico", sizes=[(16,16),(32,32),(48,48),(256,256)])

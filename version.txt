@@ -1,3 +1,5 @@
+2.3
+- New DiscScope logo and app icon
 2.2
 - The little window now shows the song title, artist and album
 - Checking for updates shows the answer in this box
