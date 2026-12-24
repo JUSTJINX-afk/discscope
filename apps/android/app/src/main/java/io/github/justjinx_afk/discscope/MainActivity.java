@@ -8,6 +8,8 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.net.Uri;
+import android.os.Bundle;
+import android.os.Process;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import java.io.ByteArrayOutputStream;
@@ -21,6 +23,14 @@ import org.libsdl.app.SDLActivity;
 /** The parts of DiscScope that need Android itself. sdl.cpp calls these methods. */
 public class MainActivity extends SDLActivity {
     static native void picked(byte[][] songs);
+    private static boolean opened = false;
+
+    // Android can rebuild a running app's screen, for example after a theme change. SDL quits when that happens, so start again.
+    @Override protected void onCreate(Bundle state) {
+        if (opened) startActivity(new Intent(this, RestartActivity.class).putExtra("old", Process.myPid()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        opened = true;
+        super.onCreate(state);
+    }
 
     public void pick(final boolean folder) {
         runOnUiThread(() -> {

@@ -129,13 +129,17 @@ jobs:
           adb exec-out screencap -p > android.png
           adb logcat -d | grep -iE 'discscope|SDL|AndroidRuntime' | tail -40
           adb shell pidof io.github.justjinx_afk.discscope
-          adb emu kill || true
-          python3 -m venv v && v/bin/pip install -q pillow && v/bin/python apps/checkpicture.py android.png
+          adb logcat -b events -d | grep -iE 'relaunch|configuration' | tail -8 || true
+          echo 'Now make Android rebuild the screen'; OLD=$(adb shell pidof io.github.justjinx_afk.discscope)
+          adb shell cmd overlay list | grep -A9 '^android' | head; for m in threebutton gestural; do adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.$m || true; sleep 8; done
+          NEW=$(adb shell pidof io.github.justjinx_afk.discscope); echo "before: $OLD, after: $NEW"; adb logcat -b events -d | grep -iE 'relaunch' | tail -4 || true
+          adb exec-out screencap -p > android-2.png; adb emu kill || true
+          python3 -m venv v && v/bin/pip install -q pillow && v/bin/python apps/checkpicture.py android.png android-2.png
       - uses: actions/upload-artifact@v4
         with: { name: android, path: DiscScope-android.apk }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: picture-android, path: android.png }
+        with: { name: picture-android, path: android*.png }
 
   release:
     needs: [linux, mac, ios, android]
