@@ -108,7 +108,7 @@ jobs:
           DISCSCOPE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -n "$KEY" ]; then echo "$KEY" | base64 -d > "$RUNNER_TEMP/key.jks"; export DISCSCOPE_KEY_FILE="$RUNNER_TEMP/key.jks"; fi
-          sh apps/SDL/android-project/gradlew -p apps/android --no-daemon -q assembleRelease
+          bash apps/SDL/android-project/gradlew -p apps/android --no-daemon -q assembleRelease
           cp apps/android/app/build/outputs/apk/release/app-release.apk DiscScope-android.apk
           "$(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner" verify --print-certs DiscScope-android.apk
       - name: Open it on a pretend phone
