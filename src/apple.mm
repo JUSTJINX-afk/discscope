@@ -3,9 +3,10 @@
 #import <Foundation/Foundation.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <CoreText/CoreText.h>
+#import <CoreGraphics/CoreGraphics.h>
 #include <string>
 #include <vector>
-#if TARGET_OS_IOS
+#if TARGET_OS_IOS && !defined(OLD_PHONE)
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #endif
@@ -24,11 +25,16 @@ void appleClose(void *f) { ExtAudioFileDispose((ExtAudioFileRef)f); }
 
 bool appleFetch(const char *url, std::string &out) {
     @autoreleasepool {
-        NSMutableURLRequest *r = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@(url)] cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:12]; [r setValue:@"DiscScope" forHTTPHeaderField:@"User-Agent"];
+        NSMutableURLRequest *r = [NSClassFromString(@"NSMutableURLRequest") requestWithURL:[NSURL URLWithString:@(url)] cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:12]; [r setValue:@"DiscScope" forHTTPHeaderField:@"User-Agent"];
+#ifdef OLD_PHONE
+        NSHTTPURLResponse *a = nil; NSData *d = [NSClassFromString(@"NSURLConnection") sendSynchronousRequest:r returningResponse:&a error:nil]; if (a.statusCode != 200) return false;
+#else
         dispatch_semaphore_t done = dispatch_semaphore_create(0); __block NSData *got = nil; NSURLSession *s = [NSURLSession sessionWithConfiguration:[NSURLSessionConfiguration ephemeralSessionConfiguration]];
         [[s dataTaskWithRequest:r completionHandler:^(NSData *d, NSURLResponse *a, NSError *e) { if (!e && [(NSHTTPURLResponse *)a statusCode] == 200) got = d; dispatch_semaphore_signal(done); }] resume];
         dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC)); [s finishTasksAndInvalidate];
-        NSData *d = got; if (!d || d.length > 65536) return false; out.assign((const char *)d.bytes, d.length); return true;
+        NSData *d = got;
+#endif
+        if (!d || d.length > 65536) return false; out.assign((const char *)d.bytes, d.length); return true;
     }
 }
 bool appleLetters(const char *text, int h, std::vector<uint8_t> &mask, int &w) {
@@ -41,7 +47,7 @@ bool appleLetters(const char *text, int h, std::vector<uint8_t> &mask, int &w) {
     }
 }
 
-#if TARGET_OS_IOS
+#if TARGET_OS_IOS && !defined(OLD_PHONE)      // old.mm has its own
 static NSString *library() { return NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject; }
 static void hand(NSArray<NSString *> *paths, bool lib) { std::vector<const char *> p; for (NSString *s in paths) p.push_back(s.fileSystemRepresentation); discscopeFiles(p.data(), int(p.size()), lib); }
 // Songs you pick are copied into DiscScope's own folder (you can see it in the Files app), so they're still there next time.

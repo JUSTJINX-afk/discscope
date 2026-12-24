@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>DiscScope</string>
+<key>CFBundleDisplayName</key><string>DiscScope</string>
+<key>CFBundleExecutable</key><string>DiscScope</string>
+<key>CFBundleIdentifier</key><string>io.github.justjinx-afk.discscope.classic</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+<key>CFBundleShortVersionString</key><string>VERSION</string>
+<key>CFBundleVersion</key><string>VERSION</string>
+<key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+<key>MinimumOSVersion</key><string>6.0</string>
+<key>LSRequiresIPhoneOS</key><true/>
+<key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+<key>UIStatusBarHidden</key><true/>
+<key>UIFileSharingEnabled</key><true/>
+<key>UIPrerenderedIcon</key><true/>
+<key>UIBackgroundModes</key><array><string>audio</string></array>
+<key>NSAppleMusicUsageDescription</key><string>DiscScope plays the songs you pick from your music.</string>
+<key>CFBundleIconFiles</key><array><string>Icon.png</string><string>Icon@2x.png</string><string>Icon-72.png</string><string>Icon-72@2x.png</string><string>Icon-60@2x.png</string><string>Icon-76.png</string><string>Icon-76@2x.png</string></array>
+<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string><string>UIInterfaceOrientationPortrait</string></array>
+</dict></plist>

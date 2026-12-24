@@ -1,6 +1,9 @@
 // CD drives on Linux and Mac, behind the same three calls the Windows version uses.
 #pragma once
-typedef unsigned DWORD; typedef unsigned char BYTE; typedef int BOOL; typedef intptr_t HANDLE;
+typedef unsigned DWORD; typedef unsigned char BYTE; typedef intptr_t HANDLE;
+#ifndef __OBJC__
+typedef int BOOL;
+#endif
 const HANDLE INVALID_HANDLE_VALUE = -1;
 static void CloseHandle(HANDLE h) { close(int(h)); }
 #if defined(__linux__) && !defined(__ANDROID__)

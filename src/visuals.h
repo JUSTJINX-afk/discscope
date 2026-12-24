@@ -35,10 +35,12 @@ struct Visuals {
         // Shared edges belong to one triangle only, so see-through shapes show no seams.
         auto own = [&](const P &p, const P &q) { int dx = q.x - p.x, dy = q.y - p.y; if (area < 0) dx = -dx, dy = -dy; return dy < 0 || (dy == 0 && dx > 0); };
         bool oa = own(b, c), ob = own(c, a), oc = own(a, b);
-        for (int y = y0; y <= y1; y++) for (int px = x0; px <= x1; px++) {
-            float wa = ((b.x - px) * (c.y - y) - (b.y - y) * (c.x - px)) * inv, wb = ((c.x - px) * (a.y - y) - (c.y - y) * (a.x - px)) * inv;
-            float wc = ((a.x - px) * (b.y - y) - (a.y - y) * (b.x - px)) * inv;
-            if (wa < 0 || wb < 0 || wc < 0 || (wa == 0 && !oa) || (wb == 0 && !ob) || (wc == 0 && !oc)) continue;
+        // Whole-number edge tests find the pixels inside; only those get the slower colour math.
+        int f = area < 0 ? -1 : 1, ax = f * (b.y - c.y), ay = f * (c.x - b.x), bx = f * (c.y - a.y), by = f * (a.x - c.x), cx = f * (a.y - b.y), cy = f * (b.x - a.x);
+        int ea = f * ((b.x - x0) * (c.y - y0) - (b.y - y0) * (c.x - x0)), eb = f * ((c.x - x0) * (a.y - y0) - (c.y - y0) * (a.x - x0)), ec = f * ((a.x - x0) * (b.y - y0) - (a.y - y0) * (b.x - x0)); inv *= f;
+        for (int y = y0; y <= y1; y++, ea += ay, eb += by, ec += cy) for (int px = x0, sa = ea, sb = eb, sc = ec, was = 0; px <= x1; px++, sa += ax, sb += bx, sc += cx) {
+            if (sa < !oa || sb < !ob || sc < !oc) { if (was) break; continue; } was = 1;
+            float wa = sa * inv, wb = sb * inv, wc = sc * inv;
             float r = a.c.r * wa + b.c.r * wb + c.c.r * wc, g = a.c.g * wa + b.c.g * wb + c.c.g * wc, l = a.c.b * wa + b.c.b * wb + c.c.b * wc;
             if (x) {
                 int u = int(floorf(a.u * wa + b.u * wb + c.u * wc)), v = int(floorf(a.v * wa + b.v * wb + c.v * wc));

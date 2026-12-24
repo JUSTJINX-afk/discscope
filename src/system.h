@@ -13,18 +13,30 @@ static void nap(int ms) { Sleep(ms); }
 struct Job { void (*f)(void *); void *p; };
 static void background(void (*f)(void *), void *p) { HANDLE t = CreateThread(0, 0, [](void *q) -> DWORD { Job j = *(Job *)q; delete (Job *)q; j.f(j.p); return 0; }, new Job { f, p }, 0, 0); if (t) CloseHandle(t); }
 #else
+#ifdef OLD_PHONE
+#include <pthread.h>
+#else
 #include <mutex>
 #include <thread>
 #include <chrono>
+#endif
 #include <cerrno>
 #include <dirent.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef OLD_PHONE
+struct Lock { pthread_mutex_t m; Lock() { pthread_mutex_init(&m, 0); } };
+struct Hold { Lock &l; Hold(Lock &x) : l(x) { pthread_mutex_lock(&l.m); } ~Hold() { pthread_mutex_unlock(&l.m); } };
+static void nap(int ms) { usleep(ms * 1000); }
+struct Job { void (*f)(void *); void *p; };
+static void background(void (*f)(void *), void *p) { pthread_t t; if (!pthread_create(&t, 0, [](void *q) -> void * { Job j = *(Job *)q; delete (Job *)q; j.f(j.p); return 0; }, new Job { f, p })) pthread_detach(t); }
+#else
 struct Lock { std::mutex m; };
 struct Hold { std::lock_guard<std::mutex> g; Hold(Lock &x) : g(x.m) {} };
 static void nap(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
 static void background(void (*f)(void *), void *p) { std::thread(f, p).detach(); }
+#endif
 #endif
 
 // UTF-8 to wide text and back. Bytes that aren't valid UTF-8 survive the round trip,

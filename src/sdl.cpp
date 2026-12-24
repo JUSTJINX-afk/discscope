@@ -34,18 +34,7 @@ static void openPage(const wchar_t *url) { SDL_OpenURL(toUtf8(url).c_str()); }
 static void visualChanged(bool) { menuOpen = false; touchUntil = 0; }
 static void fullscreen() { if (HAS_CD) { full = !full; SDL_SetWindowFullscreen(window, full); } }
 static void leaveFullscreen() { if (full) fullscreen(); }
-static bool earlier(const wstring &a, const wstring &b) {
-    size_t i = 0, j = 0;
-    while (i < a.size() && j < b.size()) {
-        if (iswdigit(a[i]) && iswdigit(b[j])) {
-            while (i < a.size() && a[i] == '0') i++; while (j < b.size() && b[j] == '0') j++;
-            size_t p = i, q = j; while (p < a.size() && iswdigit(a[p])) p++; while (q < b.size() && iswdigit(b[q])) q++;
-            if (p - i != q - j) return p - i < q - j; int c = a.compare(i, p - i, b, j, q - j); if (c) return c < 0; i = p; j = q; continue;
-        }
-        wint_t x = towlower(a[i]), y = towlower(b[j]); if (x != y) return x < y; i++; j++;
-    }
-    if (a.size() - i != b.size() - j) return a.size() - i < b.size() - j; return a < b;
-}
+#include "files.h"
 
 // ------------------------------------------------------------- files
 FileIn::FileIn(const wstring &p) { SDL_IOStream *s = SDL_IOFromFile(toUtf8(p).c_str(), "rb"); f = s; if (s) size = std::max<int64_t>(0, SDL_GetIOSize(s)); }
@@ -56,13 +45,6 @@ void FileSource::ioClose(void *io) { SDL_CloseIO((SDL_IOStream *)io); }
 ma_result FileSource::ioRead(ma_decoder *d, void *o, size_t n, size_t *got) { size_t g = 0; while (g < n) { size_t k = SDL_ReadIO((SDL_IOStream *)d->pUserData, (char *)o + g, n - g); if (!k) break; g += k; } if (got) *got = g; return g || !n ? MA_SUCCESS : MA_AT_END; }
 ma_result FileSource::ioSeek(ma_decoder *d, ma_int64 to, ma_seek_origin from) { return SDL_SeekIO((SDL_IOStream *)d->pUserData, to, from == ma_seek_origin_start ? SDL_IO_SEEK_SET : from == ma_seek_origin_end ? SDL_IO_SEEK_END : SDL_IO_SEEK_CUR) < 0 ? MA_BAD_SEEK : MA_SUCCESS; }
 
-static void walk(const string &p, vector<wstring> &out, int depth = 0) {
-    struct stat s; if ((depth ? lstat(p.c_str(), &s) : stat(p.c_str(), &s))) return;
-    if (S_ISREG(s.st_mode) || (depth && S_ISLNK(s.st_mode) && !stat(p.c_str(), &s) && S_ISREG(s.st_mode))) { out.push_back(fromUtf8(p)); return; }
-    if (!S_ISDIR(s.st_mode) || depth > 12) return; DIR *d = opendir(p.c_str()); if (!d) return;
-    while (dirent *e = readdir(d)) if (e->d_name[0] != '.') walk(p + (p.back() == '/' ? "" : "/") + e->d_name, out, depth + 1);
-    closedir(d);
-}
 #ifdef MAC_DISC
 static string macDisc() { struct statfs *m; int n = getmntinfo_r_np(&m, MNT_NOWAIT); string r; for (int i = 0; i < n; i++) if (!strcmp(m[i].f_fstypename, "cddafs")) r = m[i].f_mntonname; if (n > 0) free(m); return r; }
 static bool macToc(vector<Track> &out) {       // macOS shows each CD track as a sound file

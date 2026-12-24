@@ -9,6 +9,10 @@ mask = Image.new("L", (N, N)); ImageDraw.Draw(mask).rounded_rectangle((60, 60, N
 s = lambda im, n: im.resize((n, n), Image.LANCZOS)
 for name, n in {"Icon-60@2x": 120, "Icon-60@3x": 180, "Icon-76~ipad": 76, "Icon-76@2x~ipad": 152, "Icon-83.5@2x~ipad": 167}.items():
     s(flat, n).convert("RGB").save(f"icons/apple/{name}.png")
+for name, n in {"Icon": 57, "Icon@2x": 114, "Icon-72": 72, "Icon-72@2x": 144, "Icon-60@2x": 120, "Icon-76": 76, "Icon-76@2x": 152}.items():
+    s(flat, n).convert("RGB").save(f"oldphone/icons/{name}.png", optimize=True)
+for name, z in {"Default": (320, 480), "Default@2x": (640, 960), "Default-568h@2x": (640, 1136)}.items():      # the last one lets the iPhone 5 use its whole screen
+    Image.new("L", z).save(f"oldphone/icons/{name}.png", optimize=True)
 tile.save("icons/apple/DiscScope.icns")
 s(tile, 256).save("linux/discscope.png")
 for d, n in {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}.items():

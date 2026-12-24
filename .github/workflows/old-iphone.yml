@@ -1,0 +1,58 @@
+# Builds the small version for 32-bit iPhones, and opens the same code on a pretend new iPhone
+# (nothing on GitHub can run a real iOS 6 to 10 app).
+name: Build old iPhone app
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['src/**', 'apps/oldphone/**', .github/workflows/old-iphone.yml]
+permissions:
+  contents: read
+concurrency:
+  group: old-iphone
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q clang-18 llvm-18 libc++-18-dev zip
+      - run: apps/oldphone/build.sh /tmp/old DiscScope-old-iphone.ipa
+      - uses: actions/upload-artifact@v4
+        with: { name: old-iphone, path: DiscScope-old-iphone.ipa }
+  try:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          V=$(head -1 version.txt); mkdir b; printf '#define VERSION "%s"\n#define VERSION_W L"%s"\n' $V $V > b/version.h
+          python3 -c "
+          import wave, math, struct
+          w = wave.open('b/Test song.wav', 'wb'); w.setparams((2, 2, 44100, 0, 'NONE', '')); w.writeframes(b''.join(struct.pack('<hh', *[int(9000 * math.sin(i / 20) + 9000 * math.sin(i / 90))] * 2) for i in range(44100 * 60)))"
+          F="-target arm64-apple-ios15.0-simulator -isysroot $(xcrun --sdk iphonesimulator --show-sdk-path) -DOLD_PHONE -Ib -Isrc -O2 -w"
+          clang $F -c src/sound.c -o b/sound.o; clang++ $F -std=c++17 -fobjc-arc -c src/apple.mm -o b/apple.o
+          for t in 1 2; do
+            A=b/$t/DiscScope.app; mkdir -p $A
+            clang++ $F -DTEST_RUN=$t -std=c++17 -fobjc-arc src/old.mm b/*.o -o $A/DiscScope $(for f in UIKit Foundation CoreFoundation QuartzCore OpenGLES AudioToolbox AVFoundation CoreMedia MediaPlayer CoreText CoreGraphics; do echo -framework $f; done)
+            sed "s/VERSION/$V/;s/iPhoneOS</iPhoneSimulator</" apps/oldphone/Info.plist > $A/Info.plist
+            plutil -replace MinimumOSVersion -string 15.0 $A/Info.plist; plutil -insert UILaunchScreen -json '{}' $A/Info.plist; cp apps/oldphone/icons/*.png $A/; codesign --force -s - $A
+          done
+      - run: |
+          ID=$(xcrun simctl list devices available | grep "^ *iPhone" | grep -oE '[0-9A-F-]{36}' | head -1); APP=io.github.justjinx-afk.discscope.classic
+          xcrun simctl boot $ID; xcrun simctl bootstatus $ID > /dev/null
+          for t in 1 2; do
+            xcrun simctl install $ID b/$t/DiscScope.app; D=$(xcrun simctl get_app_container $ID $APP data)/Documents; mkdir -p "$D"; cp "b/Test song.wav" "$D/"; rm -f "$D/test.txt"
+            xcrun simctl launch $ID $APP; sleep 14; xcrun simctl io $ID screenshot old-$t.png; cat "$D/test.txt"; echo
+            python3 -c "import sys; w = open(sys.argv[1]).read().split(); assert w[1] == '1' and w[3] == '1' and float(w[5]) > 3" "$D/test.txt"
+            xcrun simctl terminate $ID $APP
+          done
+          python3 -m venv v && v/bin/pip install -q pillow && v/bin/python apps/checkpicture.py old-1.png
+          v/bin/python -c "
+          from PIL import Image
+          p = list(Image.open('old-2.png').convert('RGB').resize((400, 860), 0).getdata()); n = len(p); red = 100 * sum(r > 40 and r > 2 * g and r > 2 * b for r, g, b in p) / n; dark = 100 * sum(r + g + b < 30 for r, g, b in p) / n
+          print('radar: red %.1f%%, black %.1f%%' % (red, dark)); assert red > 2 and dark > 30"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: picture-old-iphone, path: old-*.png }

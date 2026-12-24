@@ -315,9 +315,21 @@ static void drawCursor() {
     float x = float(mx), y = float(my); poly(screen, { { x + 3,y + 4 },{ x + 32,y + 15 },{ x + 19,y + 27 } }, { 0,0,20 }, .45f);
     poly(screen, { { x,y },{ x + 30,y + 11 },{ x + 19,y + 15 } }, { 250,170,245 }); poly(screen, { { x,y },{ x + 19,y + 15 },{ x + 16,y + 24 } }, { 200,80,205 }); poly(screen, { { x + 30,y + 11 },{ x + 16,y + 24 },{ x + 19,y + 15 } }, { 130,40,150 });
 }
+#ifdef OLD_PHONE
+// Slow chips: called 30 times a second instead of 60, and the player is drawn 10 times a second. True when "screen" needs showing;
+// while a visual is on and nothing covers it, old.mm shows the small picture (vis.fb) directly.
+static bool render() {
+    static unsigned last = 0; tick += 2; bool covered = tick < touchUntil || tick < noteUntil;
+    if (showVis) { float s[1024]; player.latest(s, 1024); vis.listen(s); vis.frame(); if (!covered) return false; }
+    else if (tick - last < 6 && !pressed) return false;
+    last = tick;
+#else
 static void render() {
     tick++;
+#endif
+#ifndef OLD_PHONE
     if (tick % 2 == 0 && showVis) { float s[1024]; player.latest(s, 1024); vis.listen(s); vis.frame(); }
+#endif
     if (showVis) {
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int c = vis.fb[y / 2 * VW + x / 2]; screen[y * W + x] = (c >> 10) << 19 | (c >> 5 & 31) << 11 | (c & 31) << 3; }
 #ifdef APP_MENU
@@ -336,6 +348,9 @@ static void render() {
 #endif
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { uint32_t &o = screen[y * W + x]; int d = DITHER[y & 3][x & 3]; auto q = [&](int v) { return uint32_t(std::max(0, std::min(255, v + d)) & 0xf8); }; o = q(o >> 16 & 255) << 16 | q(o >> 8 & 255) << 8 | q(o & 255); }
     }
+#ifdef OLD_PHONE
+    return true;
+#endif
 }
 // ------------------------------------------------------------- controls
 static void nudge(int seconds) { int64_t p; { Hold k(ringLock); p = player.pos; } player.seek(p + int64_t(seconds) * 44100); }

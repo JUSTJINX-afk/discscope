@@ -159,6 +159,15 @@ struct WinSource : Source {     // M4A, AAC and WMA through the decoders built i
 };
 
 #endif
+#ifdef OLD_PHONE
+void *musicOpen(const char *url, int64_t *length); int musicRead(void *f, int16_t *o, int frames); void musicSeek(void *f, int64_t to); void musicClose(void *f);     // old.mm
+struct MusicSource : Source {       // songs in the Music app
+    void *r; MusicSource(const std::wstring &p) { r = musicOpen(toUtf8(p).c_str(), &length); }
+    ~MusicSource() { if (r) musicClose(r); }
+    void seek(int64_t f) override { musicSeek(r, f); }
+    int read(int16_t *o, int n) override { return musicRead(r, o, n); }
+};
+#endif
 #ifdef __APPLE__
 void *appleOpen(const char *path, int64_t *length); int appleRead(void *f, int16_t *o, int frames); void appleSeek(void *f, int64_t to); void appleClose(void *f);     // apple.mm
 struct AppleSource : Source {       // M4A and AAC through the decoders built into Apple devices
@@ -176,6 +185,9 @@ static bool hasExt(const std::wstring &p, const wchar_t *list) {
 }
 static Source *openTrack(const Track &t) {
     if (t.drive && t.path.empty()) { auto s = new CdSource(t); if (s->h != INVALID_HANDLE_VALUE) return s; delete s; return 0; }
+#ifdef OLD_PHONE
+    if (t.path.compare(0, 13, L"ipod-library:") == 0) { auto s = new MusicSource(t.path); if (s->r) return s; delete s; return 0; }
+#endif
     if (!hasExt(t.path, L".m4a.aac.wma.mp4.")) { auto s = new FileSource(t.path); if (s->ok) return s; delete s; }
 #ifdef _WIN32
     auto s = new WinSource(t.path); if (s->r) return s; delete s;
@@ -186,15 +198,23 @@ static Source *openTrack(const Track &t) {
 }
 
 // -------------------------------------------------------------- player
+#ifdef OLD_PHONE
+static bool oldSoundStart();      // in old.mm
+#endif
 struct Player {
     enum { RING = 44100 * 3, VIEW = 2048 };
-    ma_device dev; bool devOk = false;
+#ifndef OLD_PHONE
+    ma_device dev;
+#endif
+    bool devOk = false;
     int16_t ring[RING * 2]; int head = 0, fill = 0;
     Track want; int seq = 0, seekSeq = 0; int64_t seekTo = 0, pos = 0, length = 0;
     bool playing = false, eof = false, told = false, loaded = false; float volume = .9f;
     float view[VIEW] = {}; int viewAt = 0;
 
+#ifndef OLD_PHONE
     static void callback(ma_device *d, void *o, const void *, ma_uint32 n) { ((Player *)d->pUserData)->pull((int16_t *)o, n); }
+#endif
     void pull(int16_t *o, int n) {
         Hold k(ringLock); int got = 0;
         if (playing) for (; got < n && fill; got++, fill--) {
@@ -207,10 +227,14 @@ struct Player {
     }
     void start() {
         background([](void *p) { ((Player *)p)->work(); }, this);
+#ifdef OLD_PHONE
+        devOk = oldSoundStart();
+#else
         ma_device_config c = ma_device_config_init(ma_device_type_playback);
         c.playback.format = ma_format_s16; c.playback.channels = 2; c.sampleRate = 44100; c.dataCallback = callback; c.pUserData = this;
         ma_context_config x = ma_context_config_init(); x.coreaudio.sessionCategory = ma_ios_session_category_playback;      // iPhone: no microphone, and play even when muted
         devOk = ma_device_init_ex(0, 0, &x, &c, &dev) == MA_SUCCESS && ma_device_start(&dev) == MA_SUCCESS;
+#endif
     }
     void clear() { head = fill = 0; eof = told = false; }
     void open(const Track &t) { Hold k(ringLock); want = t; seq++; clear(); pos = length = 0; loaded = playing = true; }
