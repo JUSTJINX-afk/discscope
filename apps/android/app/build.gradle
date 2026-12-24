@@ -1,0 +1,23 @@
+apply plugin: 'com.android.application'
+
+def appVersion = file('../../../version.txt').readLines()[0].trim()
+def parts = (appVersion + '.0.0').tokenize('.').collect { it.toInteger() }
+def key = System.getenv('DISCSCOPE_KEY_FILE')        // without one, the app is signed with a throwaway key
+
+android {
+    namespace 'io.github.justjinx_afk.discscope'
+    compileSdk 35
+    defaultConfig {
+        minSdk 24
+        targetSdk 35
+        versionCode parts[0] * 10000 + parts[1] * 100 + parts[2]
+        versionName appVersion
+        externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_static', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'; targets 'main', 'SDL3-shared' } }
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
+    }
+    signingConfigs { if (key) own { storeFile file(key); storePassword System.getenv('DISCSCOPE_KEY_PASSWORD'); keyAlias 'discscope'; keyPassword System.getenv('DISCSCOPE_KEY_PASSWORD') } }
+    buildTypes { release { minifyEnabled false; signingConfig key ? signingConfigs.own : signingConfigs.debug } }
+    sourceSets.main.java.srcDirs = ['src/main/java', '../../SDL/android-project/app/src/main/java']
+    externalNativeBuild { cmake { path '../../CMakeLists.txt' } }
+    lint { abortOnError false; checkReleaseBuilds false }
+}

@@ -1,3 +1,6 @@
 *.o
 *.exe
 __pycache__/
+apps/SDL/
+build/
+.gradle/

@@ -20,7 +20,12 @@ static BOOL cdControl(HANDLE h, DWORD code, void *in, DWORD, void *out, DWORD, D
     if (ioctl(int(h), CDROMREADAUDIO, &r)) return 0; *got = r.nframes * 2352; return 1;
 }
 #else
+#ifdef MAC_DISC
+static std::string macDisc();        // where the CD is mounted, in sdl.cpp
+static std::wstring cdDrives() { return macDisc().empty() ? L"" : L"m"; }
+#else
 static std::wstring cdDrives() { return L""; }
+#endif
 static HANDLE cdOpen(wchar_t) { return INVALID_HANDLE_VALUE; }
 static bool cdGone() { return true; }
 static BOOL cdControl(HANDLE, DWORD, void *, DWORD, void *, DWORD, DWORD *) { return 0; }

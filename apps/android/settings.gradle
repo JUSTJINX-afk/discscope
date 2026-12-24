@@ -1,0 +1,2 @@
+rootProject.name = "DiscScope"
+include ':app'

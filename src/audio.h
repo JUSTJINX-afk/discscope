@@ -43,7 +43,7 @@ static bool cdGone() { DWORD e = GetLastError(); return e == ERROR_NOT_READY || 
 #endif
 
 #ifdef MAC_DISC
-static std::wstring macDrives(); static bool macToc(std::vector<Track> &out);     // in sdl.cpp
+static bool macToc(std::vector<Track> &out);     // in sdl.cpp
 #endif
 static bool readToc(wchar_t d, std::vector<Track> &out) {
 #ifdef MAC_DISC
@@ -209,7 +209,8 @@ struct Player {
         background([](void *p) { ((Player *)p)->work(); }, this);
         ma_device_config c = ma_device_config_init(ma_device_type_playback);
         c.playback.format = ma_format_s16; c.playback.channels = 2; c.sampleRate = 44100; c.dataCallback = callback; c.pUserData = this;
-        devOk = ma_device_init(0, &c, &dev) == MA_SUCCESS && ma_device_start(&dev) == MA_SUCCESS;
+        ma_context_config x = ma_context_config_init(); x.coreaudio.sessionCategory = ma_ios_session_category_playback;      // iPhone: no microphone, and play even when muted
+        devOk = ma_device_init_ex(0, 0, &x, &c, &dev) == MA_SUCCESS && ma_device_start(&dev) == MA_SUCCESS;
     }
     void clear() { head = fill = 0; eof = told = false; }
     void open(const Track &t) { Hold k(ringLock); want = t; seq++; clear(); pos = length = 0; loaded = playing = true; }

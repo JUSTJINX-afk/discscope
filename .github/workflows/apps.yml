@@ -1,0 +1,151 @@
+# Builds the Linux, Mac, iPhone, iPad and Android versions, opens each one to make sure it starts,
+# and, when the commit message contains [release], puts the finished files on the
+# Releases page under the version in version.txt.
+name: Build apps
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [version.txt, 'src/**', 'apps/**', .github/workflows/apps.yml]
+permissions:
+  contents: read
+concurrency:
+  group: apps
+  cancel-in-progress: true
+env:
+  SDL_TAG: release-3.4.22
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: git clone -q --depth 1 -b $SDL_TAG https://github.com/libsdl-org/SDL apps/SDL
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxfixes-dev libwayland-dev libxkbcommon-dev libdecor-0-dev wayland-protocols libegl-dev libgl-dev libdbus-1-dev xvfb imagemagick
+          sudo curl -fsSL -o /usr/local/bin/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          sudo chmod +x /usr/local/bin/appimagetool
+      - run: cmake -S apps -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build --target discscope
+      - run: APPIMAGE_EXTRACT_AND_RUN=1 apps/linux/appimage.sh build/discscope DiscScope-linux.AppImage
+      - name: Open it
+        run: |
+          chmod +x DiscScope-linux.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -s '-screen 0 1280x1024x24' sh -c './DiscScope-linux.AppImage & sleep 8; import -window root linux.png; kill -0 $!'
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: DiscScope-linux.AppImage }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: picture-linux, path: linux.png }
+
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: git clone -q --depth 1 -b $SDL_TAG https://github.com/libsdl-org/SDL apps/SDL
+      - run: |
+          cmake -S apps -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES='arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          cmake --build build --config Release --target discscope -- -quiet
+      - run: |
+          mkdir dmg && cp -R build/Release/DiscScope.app dmg/ && ln -s /Applications dmg/Applications
+          codesign --force --deep -s - dmg/DiscScope.app && codesign --verify --strict dmg/DiscScope.app && lipo -archs dmg/DiscScope.app/Contents/MacOS/DiscScope
+          hdiutil create -volname DiscScope -srcfolder dmg -ov -format UDZO DiscScope-mac.dmg
+      - name: Open it
+        run: |
+          dmg/DiscScope.app/Contents/MacOS/DiscScope > mac.log 2>&1 & P=$!
+          sleep 10; screencapture -x mac.png || true; cat mac.log; kill -0 $P
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: DiscScope-mac.dmg }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: picture-mac, path: mac.png }
+
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - run: git clone -q --depth 1 -b $SDL_TAG https://github.com/libsdl-org/SDL apps/SDL
+      - run: |
+          for k in iphoneos iphonesimulator; do
+            cmake -S apps -B $k -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=$k -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
+            cmake --build $k --config Release --target discscope -- -quiet
+          done
+      - run: |
+          mkdir Payload && cp -R iphoneos/Release-iphoneos/DiscScope.app Payload/ && plutil -p Payload/DiscScope.app/Info.plist && ls Payload/DiscScope.app
+          zip -qr DiscScope-iphone-ipad.ipa Payload
+      - name: Open it on a pretend iPhone and iPad
+        run: |
+          codesign --force -s - iphonesimulator/Release-iphonesimulator/DiscScope.app
+          for kind in iPhone iPad; do
+            ID=$(xcrun simctl list devices available | grep "^ *$kind" | grep -oE '[0-9A-F-]{36}' | head -1)
+            xcrun simctl boot $ID; xcrun simctl bootstatus $ID > /dev/null
+            xcrun simctl install $ID iphonesimulator/Release-iphonesimulator/DiscScope.app
+            xcrun simctl launch $ID io.github.justjinx-afk.discscope; sleep 15
+            xcrun simctl io $ID screenshot ios-$kind.png
+            xcrun simctl spawn $ID launchctl list | grep discscope
+            xcrun simctl shutdown $ID
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: ios, path: DiscScope-iphone-ipad.ipa }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: picture-ios, path: ios-*.png }
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - run: git clone -q --depth 1 -b $SDL_TAG https://github.com/libsdl-org/SDL apps/SDL
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Build
+        env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+          DISCSCOPE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEY" ]; then echo "$KEY" | base64 -d > "$RUNNER_TEMP/key.jks"; export DISCSCOPE_KEY_FILE="$RUNNER_TEMP/key.jks"; fi
+          sh apps/SDL/android-project/gradlew -p apps/android --no-daemon -q assembleRelease
+          cp apps/android/app/build/outputs/apk/release/app-release.apk DiscScope-android.apk
+          "$(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner" verify --print-certs DiscScope-android.apk
+      - name: Open it on a pretend phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          T=$ANDROID_HOME/cmdline-tools/latest/bin; export PATH=$PATH:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator
+          yes | $T/sdkmanager 'system-images;android-34;google_apis;x86_64' emulator platform-tools > /dev/null
+          echo no | $T/avdmanager create avd -n phone -k 'system-images;android-34;google_apis;x86_64' -d pixel_6
+          emulator -avd phone -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect > emulator.log 2>&1 &
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          adb install DiscScope-android.apk
+          adb shell am start -W -n io.github.justjinx_afk.discscope/.MainActivity; sleep 15
+          adb exec-out screencap -p > android.png
+          adb logcat -d | grep -iE 'discscope|SDL|AndroidRuntime' | tail -40
+          adb shell pidof io.github.justjinx_afk.discscope
+          adb emu kill || true
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: DiscScope-android.apk }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: picture-android, path: android.png }
+
+  release:
+    needs: [linux, mac, ios, android]
+    if: contains(github.event.head_commit.message, '[release]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: files }
+      - run: |
+          V=$(head -n 1 version.txt | tr -d ' \r')
+          awk 'NR>1 && !/^-/ {exit} NR>1' version.txt > notes.md
+          cp DiscScope.zip DiscScope-windows.zip
+          gh release view v$V > /dev/null 2>&1 || gh release create v$V --target "$GITHUB_SHA" --title "DiscScope $V" --notes-file notes.md
+          gh release upload v$V --clobber DiscScope-windows.zip files/linux/* files/mac/* files/ios/* files/android/*

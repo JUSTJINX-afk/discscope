@@ -10,22 +10,33 @@
 #include "update.h"
 using std::wstring; using std::string; using std::vector;
 
+#if defined(__ANDROID__) || defined(PHONE_APP)
+const bool HAS_CD = false;
+#else
+const bool HAS_CD = true;
+#endif
 const int W = 640, H = 480;
 static Player player; static Visuals vis;
 static uint32_t screen[W * H], back[W * H];
-static vector<Track> cd, songs; static bool useCd = true, showVis = false, full = false, noDrive = false, scanned = false;
+static vector<Track> cd, songs; static bool useCd = HAS_CD, showVis = false, full = false, noDrive = false, scanned = false;
 enum Mode { CONTINUE, SHUFFLE, PROGRAM }; static Mode mode = CONTINUE;
 static int repeatMode = 0; static bool remaining = false;
 static vector<int> order, program; static int orderAt = -1, page = 0, fails = 0;
 static int mx = 90, my = 388, pressed = 0, hot = 0; static unsigned tick = 0, noteUntil = 0; static wstring note;
 static std::mt19937 rng(std::random_device{}());
 
-enum { B_NEXT = 1, B_FWD, B_PLAY, B_STOP, B_PAUSE, B_REW, B_PREV, B_CONT, B_SHUF, B_PROG, B_REPEAT, B_TIME, B_EXIT, B_PAGE, B_UPDATE, B_LATER, B_TRACK = 100 };
+enum { B_NEXT = 1, B_FWD, B_PLAY, B_STOP, B_PAUSE, B_REW, B_PREV, B_CONT, B_SHUF, B_PROG, B_REPEAT, B_TIME, B_EXIT, B_PAGE, B_UPDATE, B_LATER, B_SONGS, B_VISUALS, B_MENU, B_ROW, B_TRACK = 100 };
 
 static vector<Track> &list() { return useCd ? cd : songs; }
 static bool updateOpen = false, updateNew = false; static wstring updateTitle; static vector<wstring> updateLines; static void visual(bool v);
 static int current() { return orderAt >= 0 && orderAt < int(order.size()) ? order[orderAt] : -1; }
 static void say(const wstring &s) { note = s; noteUntil = tick + 240; }
+
+#ifdef APP_MENU
+static const wchar_t *HOW_ADD = L"No songs yet. Press SONGS", *HOW_CD = L"CD ready. Press MENU to play it";
+#else
+static const wchar_t *HOW_ADD = L"No songs yet. File > Add Songs", *HOW_CD = L"CD ready. File > Play the CD";
+#endif
 
 // What each program does its own way
 static void setTitle(const wstring &s);
@@ -71,20 +82,21 @@ static void step(int d, bool automatic) {
 static void setMode(Mode m) { int c = current(); mode = m; if (m == PROGRAM) { program.clear(); stop(); } rebuild(c); }
 static void useList(bool toCd) { if (useCd == toCd) return; stop(); useCd = toCd; program.clear(); if (mode == PROGRAM) mode = CONTINUE; page = 0; rebuild(-1); }
 
-static void addSongs(vector<wstring> &files) {
+static void addSongs(vector<wstring> &files, bool play = true) {
     const wchar_t *kinds = L".mp3.wav.flac.ogg.oga.m4a.aac.wma.mp4."; bool cda = false; vector<Track> fresh;
     std::sort(files.begin(), files.end(), earlier);
-    for (auto &f : files) {
+    for (auto &whole : files) {
+        size_t mark = whole.find(L'\x01'); wstring f = whole.substr(mark == wstring::npos ? 0 : mark + 1);      // phones send "address \x01 name"
         if (hasExt(f, L".cda.")) cda = true;
         if (!hasExt(f, kinds)) continue;
-        Track t; t.path = f; size_t s = f.find_last_of(L"\\/") + 1; t.title = f.substr(s, f.rfind(L'.') - s); fresh.push_back(t);
+        Track t; t.path = whole.substr(0, mark); size_t s = f.find_last_of(L"\\/") + 1; t.title = f.substr(s, f.rfind(L'.') - s); fresh.push_back(t);
     }
     if (fresh.empty()) { say(cda ? L"Leave the CD in. It loads by itself." : L"No songs found there."); return; }
     useList(false); int first = int(songs.size());
     for (auto &t : fresh) { t.num = int(songs.size()) + 1; songs.push_back(t); if (mode != PROGRAM) order.push_back(t.num - 1); }
     if (mode == SHUFFLE) std::shuffle(order.begin() + (orderAt + 1), order.end(), rng);
-    say(L"Added " + std::to_wstring(fresh.size()) + (fresh.size() == 1 ? L" song" : L" songs"));
-    if (!player.loaded && mode != PROGRAM) { fails = 0; if (mode == SHUFFLE) playAt(orderAt + 1); else playTrack(first); }
+    if (play) say(L"Added " + std::to_wstring(fresh.size()) + (fresh.size() == 1 ? L" song" : L" songs"));
+    if (play && !player.loaded && mode != PROGRAM) { fails = 0; if (mode == SHUFFLE) playAt(orderAt + 1); else playTrack(first); }
 }
 struct DiscNews { vector<Track> tracks; bool noDrive; };
 static void watchDrives(void *) {
@@ -102,7 +114,7 @@ static void newDisc(DiscNews *n) {
     cd = n->tracks; noDrive = n->noDrive; scanned = true; delete n;
     if (!useCd && !player.loaded && !cd.empty()) useList(true);
     if (useCd) { program.clear(); if (mode == PROGRAM) mode = CONTINUE; page = 0; rebuild(-1); if (!cd.empty()) { fails = 0; playAt(0); } }
-    else if (!cd.empty()) say(L"CD ready. File > Play the CD");
+    else if (!cd.empty()) say(HOW_CD);
 }
 
 // -------------------------------------------------------------- drawing
@@ -190,9 +202,22 @@ static void icon(int id, float x, float y) {
     case B_PREV: tri(x + 11, x + 1); tri(x + 1, x - 9); box(screen, int(x - 12), int(y - 5), int(x - 9), int(y + 6), k, 1); break;
     }
 }
+#ifdef APP_MENU
+// Systems without a Windows menu bar get three more buttons, a menu box and touch controls.
+static const Bar appBars[] = { { B_SONGS,131,420,213,442,L"SONGS" }, { B_VISUALS,235,420,317,442,L"VISUALS" }, { B_MENU,339,420,421,442,L"MENU" } };
+static bool menuOpen = false, pointer = true; static wstring menuTitle; static vector<wstring> menuRows; static unsigned touchUntil = 0;
+static void menuPick(int row); static void addSongsPressed();
+static bool inBar(const Bar &b, int x, int y) { return x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1; }
+static Bar rowBar(int i) { int x = i % 2 ? 330 : 116, y = 146 + i / 2 * 38; return { B_ROW + i, x, y, x + 194, y + 30, menuRows[i].c_str() }; }
+static const Bar touchBars[] = { { 0,14,432,108,468,L"BACK" }, { 1,117,432,211,468,L"<" }, { 2,220,432,314,468,L">" }, { 3,323,432,417,468,L"COLOR" }, { 4,426,432,520,468,L"TRAILS" }, { 5,529,432,623,468,L"SPEED" } };
+#endif
 static const Bar updateBars[] = { { B_UPDATE,204,350,308,376,L"UPDATE" }, { B_LATER,332,350,436,376,L"LATER" } };
 static const Bar okBar = { B_LATER,268,350,372,376,L"OK" };
 static int hit(int x, int y) {
+#ifdef APP_MENU
+    if (menuOpen && !updateOpen) { for (int i = 0; i < int(menuRows.size()); i++) if (inBar(rowBar(i), x, y)) return B_ROW + i; return inBar(okBar, x, y) ? B_LATER : 0; }
+    if (!updateOpen) for (auto &b : appBars) if (inBar(b, x, y)) return b.id;
+#endif
     if (updateOpen && !updateNew) return x >= okBar.x0 && x < okBar.x1 && y >= okBar.y0 && y < okBar.y1 ? B_LATER : 0;
     if (updateOpen) { for (auto &b : updateBars) if (x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1) return b.id; return 0; }
     auto in = [&](int a, int b, int r) { return (x - a) * (x - a) + (y - b) * (y - b) <= r * r; };
@@ -229,10 +254,13 @@ static void drawPlayer() {
         box(screen, b.x0, b.y0, b.x1, b.y1, sel ? Col{ 110,110,225 } : Col{ 45,45,125 }, hot == b.id ? .9f : .55f); text(NORMAL, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, b.s, MID_);
     }
     text(EXIT_, 461, 386, L"EXIT", MID_);
+#ifdef APP_MENU
+    for (auto &b : appBars) { box(screen, b.x0, b.y0, b.x1, b.y1, { 45,45,125 }, hot == b.id ? .9f : .55f); text(NORMAL, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, b.s, MID_); }
+#endif
     // The window in the middle
     static const wchar_t *modes[] = { L"CONTINUE", L"SHUFFLE", L"PROGRAM" }; text(NORMAL, 141, 267, modes[mode]);
     if (repeatMode) { const wchar_t *r = repeatMode == 1 ? L"REPEAT ALL" : L"REPEAT 1"; text(NORMAL, 337 - textWidth(NORMAL, r), 267, r); }
-    wstring line; if (tick < noteUntil) line = note; else if (l.empty()) line = !useCd ? L"No songs yet. File > Add Songs" : !scanned ? L"Reading disc..." : noDrive ? L"No CD drive found" : L"Please insert a CD";
+    wstring line; if (tick < noteUntil) line = note; else if (l.empty()) line = !useCd ? HOW_ADD : !scanned ? L"Reading disc..." : noDrive ? L"No CD drive found" : L"Please insert a CD";
     if (!line.empty()) text(NORMAL, 320, 458, line, MID_);
     // The window belongs to the song: title, artist and album. It stays empty for a CD.
     if (!useCd && on && cur >= 0) { const Track &t = l[cur]; songName(0, 141, 182, t.title, 139, 339); if (mode != PROGRAM) { if (!t.artist.empty()) songName(1, 141, 206, t.artist, 139, 339); if (!t.album.empty()) songName(2, 141, 230, t.album, 139, 339); } }
@@ -261,15 +289,24 @@ static void showUpdate(const UpdateNews &n) {
 }
 static void updateSays(const wstring &title, const wstring &line) { updateTitle = title; updateLines.assign(1, line); updateOpen = true; updateNew = false; pressed = 0; }
 static void askForUpdate() { if (showVis) visual(false); updateSays(L"CHECKING...", L"Looking for a new version"); checkForUpdate(true); }
-static void drawUpdate() {
+static void drawPanel() {
     box(screen, 0, 0, W, H, { 0,0,20 }, .5f);
     for (int y = 88; y < 396; y++) for (int x = 98; x < 542; x++) { float g = std::max(0.f, 1 - fabsf(x - 320) / 230.f); blend(screen, x, y, { 10 + 34 * g, 10 + 36 * g, 56 + 84 * g }, 1); }
     frameBox(screen, 98, 88, 542, 396, { 110,110,225 }, { 60,60,150 });
-    text(HEAD, 320, 116, updateTitle, MID_); text(SMALL, 320, 142, L"You have version " + wide(VERSION), MID_);
+}
+static void drawUpdate() {
+    drawPanel(); text(HEAD, 320, 116, updateTitle, MID_); text(SMALL, 320, 142, L"You have version " + wide(VERSION), MID_);
     if (!updateNew) { text(NORMAL, 320, 236, updateLines[0], MID_); box(screen, okBar.x0, okBar.y0, okBar.x1, okBar.y1, { 110,110,225 }, hot == B_LATER ? 1 : .75f); text(NORMAL, 320, 363, okBar.s, MID_); return; }
     int y = 174; for (auto &l : updateLines) { if (l[0] == '-') sphere(screen, 124, y, 5, { 235,175,20 }); text(NORMAL, 140, y, l.substr(1)); y += 21; }
     for (auto &b : updateBars) { box(screen, b.x0, b.y0, b.x1, b.y1, b.id == B_UPDATE ? Col{ 110,110,225 } : Col{ 55,55,145 }, hot == b.id ? 1 : .75f); text(NORMAL, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, b.s, MID_); }
 }
+#ifdef APP_MENU
+static void drawMenu() {
+    drawPanel(); text(HEAD, 320, 116, menuTitle, MID_);
+    for (int i = 0; i < int(menuRows.size()); i++) { Bar b = rowBar(i); box(screen, b.x0, b.y0, b.x1, b.y1, { 60,60,155 }, hot == b.id ? 1 : .75f); text(NORMAL, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, b.s, MID_); }
+    box(screen, okBar.x0, okBar.y0, okBar.x1, okBar.y1, { 110,110,225 }, hot == B_LATER ? 1 : .75f); text(NORMAL, 320, 363, L"CLOSE", MID_);
+}
+#endif
 static void drawCursor() {
     float x = float(mx), y = float(my); poly(screen, { { x + 3,y + 4 },{ x + 32,y + 15 },{ x + 19,y + 27 } }, { 0,0,20 }, .45f);
     poly(screen, { { x,y },{ x + 30,y + 11 },{ x + 19,y + 15 } }, { 250,170,245 }); poly(screen, { { x,y },{ x + 19,y + 15 },{ x + 16,y + 24 } }, { 200,80,205 }); poly(screen, { { x + 30,y + 11 },{ x + 16,y + 24 },{ x + 19,y + 15 } }, { 130,40,150 });
@@ -279,9 +316,20 @@ static void render() {
     if (tick % 2 == 0 && showVis) { float s[1024]; player.latest(s, 1024); vis.listen(s); vis.frame(); }
     if (showVis) {
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int c = vis.fb[y / 2 * VW + x / 2]; screen[y * W + x] = (c >> 10) << 19 | (c >> 5 & 31) << 11 | (c & 31) << 3; }
+#ifdef APP_MENU
+        if (tick < touchUntil) for (auto &b : touchBars) { box(screen, b.x0, b.y0, b.x1, b.y1, { 40,40,120 }, .8f); text(NORMAL, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, b.s, MID_); }
+        if (tick < noteUntil) text(BIG, 28, tick < touchUntil ? 410 : 446, note);
+#else
         if (tick < noteUntil) text(BIG, 28, 446, note);
+#endif
     } else {
-        hot = hit(mx, my); drawPlayer(); if (updateOpen) drawUpdate(); drawCursor();
+        hot = hit(mx, my); drawPlayer(); 
+#ifdef APP_MENU
+        if (updateOpen) drawUpdate(); else if (menuOpen) drawMenu();
+        if (pointer) drawCursor();
+#else
+        if (updateOpen) drawUpdate(); drawCursor();
+#endif
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { uint32_t &o = screen[y * W + x]; int d = DITHER[y & 3][x & 3]; auto q = [&](int v) { return uint32_t(std::max(0, std::min(255, v + d)) & 0xf8); }; o = q(o >> 16 & 255) << 16 | q(o >> 8 & 255) << 8 | q(o & 255); }
     }
 }
@@ -306,7 +354,13 @@ static void click(int id) {
     case B_PAGE: page = (page + 1) % ((int(list().size()) + 19) / 20); break;
     case B_EXIT: closeApp(); break;
     case B_UPDATE: updateOpen = false; leaveFullscreen(); openPage(UPDATE_PAGE); break;
+#ifdef APP_MENU
+    case B_LATER: if (updateOpen) updateOpen = false; else menuOpen = false; break;
+    case B_SONGS: addSongsPressed(); break; case B_VISUALS: visual(true); break; case B_MENU: menuPick(-1); break;
+    default: if (id >= B_ROW) menuPick(id - B_ROW);
+#else
     case B_LATER: updateOpen = false; break;
+#endif
     }
 }
 static void volume(float d) { player.volume = std::max(0.f, std::min(1.f, player.volume + d)); say(L"Volume " + std::to_wstring(int(player.volume * 10 + .5f))); }
