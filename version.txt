@@ -1,0 +1,3 @@
+2.1
+- DiscScope now checks for new versions when you open it
+- This box shows you what's new

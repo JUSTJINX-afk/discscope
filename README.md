@@ -6,6 +6,12 @@ A free Windows program that plays audio CDs and your own songs, with 24 visual p
 
 > **Seizure warning:** the visuals flash quickly with bright colors.
 
+## Updates
+
+DiscScope reads [version.txt](version.txt) from this repository each time it opens. If there's a newer version, a box shows what's new. **Update** opens the download page. It only downloads that small text file, and it doesn't send anything about you or your music.
+
+To release a version, add its number and `- what's new` lines to the top of `version.txt`, build, and replace `DiscScope.zip`.
+
 ## Building it
 
 The source is in `src`. On Linux with mingw-w64, run `cd src && ./build.sh`.

@@ -10,6 +10,8 @@
 #include <random>
 #include "visuals.h"
 #include "font.h"
+#include "version.h"      // written by build.sh from version.txt
+#include "update.h"
 using std::wstring; using std::string; using std::vector;
 
 const int W = 640, H = 480;
@@ -22,10 +24,11 @@ static vector<int> order, program; static int orderAt = -1, page = 0, fails = 0;
 static int mx = 90, my = 388, pressed = 0, hot = 0; static unsigned tick = 0, noteUntil = 0; static wstring note;
 static std::mt19937 rng(GetTickCount());
 
-enum { IDM_SONGS = 100, IDM_FOLDER, IDM_CLEAR, IDM_CD, IDM_LIST, IDM_EXIT, IDM_PLAYER, IDM_VIS, IDM_FULL, IDM_UP, IDM_DOWN, IDM_HELP, IDM_SCENE, IDM_COLOR, IDM_EFFECT, IDM_FASTER, IDM_SLOWER };
-enum { B_NEXT = 1, B_FWD, B_PLAY, B_STOP, B_PAUSE, B_REW, B_PREV, B_CONT, B_SHUF, B_PROG, B_REPEAT, B_TIME, B_EXIT, B_PAGE, B_TRACK = 100 };
+enum { IDM_SONGS = 100, IDM_FOLDER, IDM_CLEAR, IDM_CD, IDM_LIST, IDM_EXIT, IDM_PLAYER, IDM_VIS, IDM_FULL, IDM_UP, IDM_DOWN, IDM_HELP, IDM_SCENE, IDM_COLOR, IDM_EFFECT, IDM_FASTER, IDM_SLOWER, IDM_UPDATE };
+enum { B_NEXT = 1, B_FWD, B_PLAY, B_STOP, B_PAUSE, B_REW, B_PREV, B_CONT, B_SHUF, B_PROG, B_REPEAT, B_TIME, B_EXIT, B_PAGE, B_UPDATE, B_LATER, B_TRACK = 100 };
 
 static vector<Track> &list() { return useCd ? cd : songs; }
+static bool updateOpen = false; static wstring updateTitle; static vector<wstring> updateLines;
 static int current() { return orderAt >= 0 && orderAt < int(order.size()) ? order[orderAt] : -1; }
 static void say(const wstring &s) { note = s; noteUntil = tick + 240; }
 
@@ -210,7 +213,9 @@ static void icon(int id, float x, float y) {
     case B_PREV: tri(x + 11, x + 1); tri(x + 1, x - 9); box(screen, int(x - 12), int(y - 5), int(x - 9), int(y + 6), k, 1); break;
     }
 }
+static const Bar updateBars[] = { { B_UPDATE,204,350,308,376,L"UPDATE" }, { B_LATER,332,350,436,376,L"LATER" } };
 static int hit(int x, int y) {
+    if (updateOpen) { for (auto &b : updateBars) if (x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1) return b.id; return 0; }
     auto in = [&](int a, int b, int r) { return (x - a) * (x - a) + (y - b) * (y - b) <= r * r; };
     for (auto &b : balls) if (in(b.x, b.y, b.r + 2)) return b.id;
     for (auto &b : bars) if (x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1) return b.id;
@@ -256,6 +261,31 @@ static void drawPlayer() {
         for (int i = first; i < int(program.size()) && i < first + 18; i++) { int k = i - first, x = 153 + k % 6 * 34, y = 206 + k / 6 * 19; if (on && i == orderAt) sphere(screen, x, y, 11, { 215,155,20 }); text(SMALL, x, y, std::to_wstring(l[program[i]].num), MID_); }
     }
 }
+// The box that says what a new version brings
+static void showUpdate(const UpdateNews &n) {
+    const size_t most = 8; updateTitle = L"NEW UPDATE " + wide(n.version.c_str()); updateLines.clear();
+    for (auto &raw : n.notes) {
+        wstring t(MultiByteToWideChar(CP_UTF8, 0, raw.data(), int(raw.size()), 0, 0), 0), ok; MultiByteToWideChar(CP_UTF8, 0, raw.data(), int(raw.size()), &t[0], int(t.size()));
+        for (wchar_t c : t) if (c == 0x2019) ok += L'\''; else if (c == ' ' || (c > 32 && c < 256 && glyphs[NORMAL][c - 32].adv)) ok += c;
+        wstring line, word; bool first = true; ok += L' ';
+        for (wchar_t c : ok) {
+            if (c != ' ') { word += c; continue; } if (word.empty()) continue;
+            if (!line.empty() && textWidth(NORMAL, line + L" " + word) > 372) { updateLines.push_back((first ? L"-" : L" ") + line); first = false; line = word; } else line += (line.empty() ? L"" : L" ") + word;
+            word.clear();
+        }
+        if (!line.empty()) updateLines.push_back((first ? L"-" : L" ") + line);
+    }
+    if (updateLines.size() > most) { updateLines.resize(most - 1); updateLines.push_back(L"-And more"); }
+    updateOpen = true; pressed = 0;
+}
+static void drawUpdate() {
+    box(screen, 0, 0, W, H, { 0,0,20 }, .5f);
+    for (int y = 88; y < 396; y++) for (int x = 98; x < 542; x++) { float g = std::max(0.f, 1 - fabsf(x - 320) / 230.f); blend(screen, x, y, { 10 + 34 * g, 10 + 36 * g, 56 + 84 * g }, 1); }
+    frameBox(screen, 98, 88, 542, 396, { 110,110,225 }, { 60,60,150 });
+    text(HEAD, 320, 116, updateTitle, MID_); text(SMALL, 320, 142, L"You have version " + wide(VERSION), MID_);
+    int y = 174; for (auto &l : updateLines) { if (l[0] == '-') sphere(screen, 124, y, 5, { 235,175,20 }); text(NORMAL, 140, y, l.substr(1)); y += 21; }
+    for (auto &b : updateBars) { box(screen, b.x0, b.y0, b.x1, b.y1, b.id == B_UPDATE ? Col{ 110,110,225 } : Col{ 55,55,145 }, hot == b.id ? 1 : .75f); text(NORMAL, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, b.s, MID_); }
+}
 static void drawCursor() {
     float x = float(mx), y = float(my); poly(screen, { { x + 3,y + 4 },{ x + 32,y + 15 },{ x + 19,y + 27 } }, { 0,0,20 }, .45f);
     poly(screen, { { x,y },{ x + 30,y + 11 },{ x + 19,y + 15 } }, { 250,170,245 }); poly(screen, { { x,y },{ x + 19,y + 15 },{ x + 16,y + 24 } }, { 200,80,205 }); poly(screen, { { x + 30,y + 11 },{ x + 16,y + 24 },{ x + 19,y + 15 } }, { 130,40,150 });
@@ -267,7 +297,7 @@ static void render() {
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int c = vis.fb[y / 2 * VW + x / 2]; screen[y * W + x] = (c >> 10) << 19 | (c >> 5 & 31) << 11 | (c & 31) << 3; }
         if (tick < noteUntil) text(BIG, 28, 446, note);
     } else {
-        hot = hit(mx, my); drawPlayer(); drawCursor();
+        hot = hit(mx, my); drawPlayer(); if (updateOpen) drawUpdate(); drawCursor();
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { uint32_t &o = screen[y * W + x]; int d = DITHER[y & 3][x & 3]; auto q = [&](int v) { return uint32_t(std::max(0, std::min(255, v + d)) & 0xf8); }; o = q(o >> 16 & 255) << 16 | q(o >> 8 & 255) << 8 | q(o & 255); }
     }
 }
@@ -303,6 +333,8 @@ static void click(int id) {
     case B_REPEAT: repeatMode = (repeatMode + 1) % 3; break; case B_TIME: remaining = !remaining; break;
     case B_PAGE: page = (page + 1) % ((int(list().size()) + 19) / 20); break;
     case B_EXIT: DestroyWindow(wnd); break;
+    case B_UPDATE: updateOpen = false; if (full) fullscreen(); ShellExecuteW(wnd, L"open", UPDATE_PAGE, 0, 0, SW_SHOWNORMAL); break;
+    case B_LATER: updateOpen = false; break;
     }
 }
 static void volume(float d) { player.volume = std::max(0.f, std::min(1.f, player.volume + d)); say(L"Volume " + std::to_wstring(int(player.volume * 10 + .5f))); }
@@ -314,7 +346,8 @@ static void command(int id) {
     case IDM_LIST: useList(false); if (!player.loaded && !order.empty()) { fails = 0; playAt(0); } break;
     case IDM_EXIT: DestroyWindow(wnd); break; case IDM_PLAYER: visual(false); break; case IDM_VIS: visual(!showVis); break; case IDM_FULL: fullscreen(); break;
     case IDM_UP: volume(.1f); break; case IDM_DOWN: volume(-.1f); break; case IDM_SCENE: scene(1); break; case IDM_COLOR: color(4); break; case IDM_EFFECT: effect(); break; case IDM_FASTER: speed(1); break; case IDM_SLOWER: speed(-1); break;
-    case IDM_HELP: MessageBoxW(wnd, L"Alt+3\tVisualizer on or off\nSpace\tPlay or pause\nN / B\tNext or previous track\n+ / -\tVolume\nF11\tFull screen\nEsc\tBack\n\nIn the visualizer\nLeft / Right\tChange the pattern (24 of them)\nCtrl+X\tChange the color (hold to keep going)\nE\tTrails: none, short, long, burn\nUp / Down\tFaster or slower\n\nWarning: the visuals flash. Don't use them if\nflashing lights can give you seizures.\n\nYou can also drag songs or folders onto the window.", L"DiscScope controls", MB_OK); break;
+    case IDM_UPDATE: say(L"Checking for updates..."); checkForUpdate(wnd, true); break;
+    case IDM_HELP: MessageBoxW(wnd, L"Alt+3\tVisualizer on or off\nSpace\tPlay or pause\nN / B\tNext or previous track\n+ / -\tVolume\nF11\tFull screen\nEsc\tBack\n\nIn the visualizer\nLeft / Right\tChange the pattern (24 of them)\nCtrl+X\tChange the color (hold to keep going)\nE\tTrails: none, short, long, burn\nUp / Down\tFaster or slower\n\nWarning: the visuals flash. Don't use them if\nflashing lights can give you seizures.\n\nYou can also drag songs or folders onto the window.", L"DiscScope " VERSION_W L" controls", MB_OK); break;
     }
 }
 static void gamepad() {     // any controller Windows knows: d-pad and the four main buttons
@@ -344,7 +377,8 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_KEYDOWN: switch (w) {
         case VK_SPACE: playPause(); return 0; case 'N': case VK_MEDIA_NEXT_TRACK: click(B_NEXT); return 0; case 'B': case VK_MEDIA_PREV_TRACK: click(B_PREV); return 0;
         case VK_OEM_PLUS: case VK_ADD: volume(.1f); return 0; case VK_OEM_MINUS: case VK_SUBTRACT: volume(-.1f); return 0;
-        case VK_ESCAPE: if (showVis) visual(false); else if (full) fullscreen(); return 0;
+        case VK_RETURN: if (updateOpen && !showVis) click(B_UPDATE); return 0;
+        case VK_ESCAPE: if (updateOpen && !showVis) click(B_LATER); else if (showVis) visual(false); else if (full) fullscreen(); return 0;
         case VK_RIGHT: if (showVis) scene(1); return 0; case VK_LEFT: if (showVis) scene(-1); return 0; case VK_UP: if (showVis) speed(1); return 0; case VK_DOWN: if (showVis) speed(-1); return 0;
         case 'C': if (showVis) color(1); return 0; case 'E': if (showVis) effect(); return 0; } break;
     case WM_SYSCOMMAND: if ((w & 0xfff0) == SC_KEYMENU && !l) return 0; break;      // letting go of Alt after Alt+3 must not grab the menu
@@ -353,6 +387,8 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case MSG_DISC: newDisc((DiscNews *)l); return 0;
     case MSG_ENDED: if (int(w) == player.seq) { fails = 0; if (repeatMode == 2) playAt(orderAt); else step(1, true); } return 0;
     case MSG_FAILED: if (int(w) == player.seq && current() >= 0) { Track &t = list()[current()]; t.bad = true; say(L"Can't play " + t.title); if (++fails < int(order.size())) step(1, true); else stop(); } return 0;
+    case MSG_UPDATE: {       // the box waits behind the visualizer, so it never covers it
+        UpdateNews *n = (UpdateNews *)l; if (n->newer) { noteUntil = 0; showUpdate(*n); if (w && showVis) visual(false); } else if (w) say(n->ok ? L"You have the newest version" : L"Can't check for updates"); delete n; return 0; }
     case WM_GETMINMAXINFO: ((MINMAXINFO *)l)->ptMinTrackSize = { 360, 330 }; return 0;
     case WM_DESTROY: PostQuitMessage(0); return 0;
     }
@@ -364,13 +400,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     AppendMenuW(f, 0, IDM_SONGS, L"Add &Songs...\tCtrl+O"); AppendMenuW(f, 0, IDM_FOLDER, L"Add &Folder...\tCtrl+F"); AppendMenuW(f, 0, IDM_CLEAR, L"C&lear Songs"); AppendMenuW(f, MF_SEPARATOR, 0, 0);
     AppendMenuW(f, 0, IDM_CD, L"Play the &CD"); AppendMenuW(f, 0, IDM_LIST, L"Play &My Songs"); AppendMenuW(f, MF_SEPARATOR, 0, 0); AppendMenuW(f, 0, IDM_EXIT, L"E&xit");
     AppendMenuW(v, 0, IDM_PLAYER, L"&Player"); AppendMenuW(v, 0, IDM_VIS, L"&Visualizer\tAlt+3"); AppendMenuW(v, MF_SEPARATOR, 0, 0); AppendMenuW(v, 0, IDM_SCENE, L"&Next Pattern\tRight"); AppendMenuW(v, 0, IDM_COLOR, L"Change &Color\tCtrl+X"); AppendMenuW(v, 0, IDM_EFFECT, L"&Trails\tE"); AppendMenuW(v, 0, IDM_FASTER, L"F&aster\tUp"); AppendMenuW(v, 0, IDM_SLOWER, L"&Slower\tDown"); AppendMenuW(v, MF_SEPARATOR, 0, 0); AppendMenuW(v, 0, IDM_FULL, L"&Full Screen\tF11");
-    AppendMenuW(p, 0, IDM_UP, L"Volume &Up\t+"); AppendMenuW(p, 0, IDM_DOWN, L"Volume &Down\t-"); AppendMenuW(p, MF_SEPARATOR, 0, 0); AppendMenuW(p, 0, IDM_HELP, L"&Controls\tF1");
+    AppendMenuW(p, 0, IDM_UP, L"Volume &Up\t+"); AppendMenuW(p, 0, IDM_DOWN, L"Volume &Down\t-"); AppendMenuW(p, MF_SEPARATOR, 0, 0); AppendMenuW(p, 0, IDM_HELP, L"&Controls\tF1"); AppendMenuW(p, 0, IDM_UPDATE, L"Check for &Updates");
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)f, L"&File"); AppendMenuW(menu, MF_POPUP, (UINT_PTR)v, L"&View"); AppendMenuW(menu, MF_POPUP, (UINT_PTR)p, L"&Options");
     WNDCLASSEXW c = { sizeof c }; c.lpfnWndProc = proc; c.hInstance = inst; c.lpszClassName = L"DiscScope"; c.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1)); RegisterClassExW(&c);
     RECT work; SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0); int ch = std::max(480, std::min(1440, int((work.bottom - work.top - 120) / 240 * 240))); RECT r = { 0,0,ch * 4 / 3,ch }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, TRUE); int ww = r.right - r.left, wh = r.bottom - r.top;
     wnd = CreateWindowExW(WS_EX_ACCEPTFILES, L"DiscScope", L"DiscScope", WS_OVERLAPPEDWINDOW, work.left + std::max(0L, (work.right - work.left - ww) / 2), work.top + std::max(0L, (work.bottom - work.top - wh) / 2), ww, wh, 0, menu, inst, 0);
     visual(false); render(); ShowWindow(wnd, show); player.start(wnd); if (!player.devOk) say(L"No speakers or headphones found.");
-    CreateThread(0, 0, watchDrives, 0, 0, 0); timeBeginPeriod(1); SetTimer(wnd, 1, 16, 0);
+    CreateThread(0, 0, watchDrives, 0, 0, 0); checkForUpdate(wnd, false); timeBeginPeriod(1); SetTimer(wnd, 1, 16, 0);
     int argc; wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc); vector<wstring> files; for (int i = 1; i < argc; i++) walk(argv[i], files); if (argc > 1) addSongs(files);
     ACCEL keys[] = { { FALT | FVIRTKEY, '3', IDM_VIS }, { FALT | FVIRTKEY, VK_NUMPAD3, IDM_VIS }, { FCONTROL | FVIRTKEY, 'O', IDM_SONGS }, { FCONTROL | FVIRTKEY, 'F', IDM_FOLDER }, { FVIRTKEY, VK_F11, IDM_FULL }, { FVIRTKEY, VK_F1, IDM_HELP }, { FCONTROL | FVIRTKEY, 'X', IDM_COLOR } };
     HACCEL acc = CreateAcceleratorTableW(keys, 7); MSG m; while (GetMessageW(&m, 0, 0, 0) > 0) if (!TranslateAcceleratorW(wnd, acc, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }
