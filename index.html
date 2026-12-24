@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DiscScope: a CD player with 24 retro visualizers</title>
-<meta name="description" content="A free Windows program that plays audio CDs and your own songs, with 24 visual patterns drawn the way a 1990s console would.">
-<meta property="og:title" content="DiscScope"><meta property="og:description" content="Plays audio CDs and your own songs, with 24 retro visual patterns. Free for Windows."><meta property="og:image" content="img/player.png">
+<meta name="description" content="A free program for Windows, Mac, Linux, iPhone, iPad and Android. It plays audio CDs and your own songs, with 24 visual patterns drawn the way a 1990s console would.">
+<meta property="og:title" content="DiscScope"><meta property="og:description" content="Plays audio CDs and your own songs, with 24 retro visual patterns. Free for Windows, Mac, Linux, iPhone, iPad and Android."><meta property="og:image" content="img/player.png">
 <link rel="icon" href="src/app.ico">
 <style>
 @font-face{font-family:DiscScope;src:url(img/discscope.woff2) format("woff2");font-display:swap}
@@ -30,6 +30,7 @@ h1{margin:0 0 26px;font-size:clamp(34px,4.4vw,46px);line-height:1;text-align:cen
 .bar{display:block;padding:8px 14px 6px;font-size:21px;line-height:1.2;color:#fff;text-decoration:none;background:#2d2d7dcc;border:0}.bar:hover,.bar[aria-pressed=true]{background:#6e6ee1}
 .exit{display:grid;place-items:center;margin:30px auto 0;width:100%;max-width:392px;aspect-ratio:196/56;font-size:clamp(26px,3vw,34px);color:#fff;text-decoration:none;background:url(img/splash.png) center/100% 100%}.exit:hover{filter:brightness(1.12) saturate(1.2)}
 .note{text-align:center;margin:10px 0 0;font-size:16px}
+.more{justify-content:center;margin-top:10px;gap:12px}h3{font:24px/1.2 DiscScope,Impact,sans-serif;text-shadow:2px 3px 0 #0e0e32;margin:24px 0 6px}
 h2{font-size:32px;line-height:1.15;margin:0 0 14px;text-wrap:balance}
 section{border:3px solid;border-color:#32328a #26266e #26266e #32328a;background:#1a1a58cc;padding:26px 28px;margin-top:36px}
 section p,ol{max-width:64ch;margin:0 0 12px}ol{padding-left:24px}li{margin:8px 0}b{font-size:.95em;text-shadow:none}
@@ -48,13 +49,18 @@ footer{max-width:1120px;margin:auto;padding:36px 24px 48px;font-size:16px;color:
 <div class="screen"><img id="still" src="img/01.png" alt="The Glow pattern"><video id="clip" muted loop playsinline hidden></video></div>
 <nav class="bars"><a class="bar" href="#player">Player</a><a class="bar" href="#start">Setup</a><a class="bar" href="#controls">Controls</a><a class="bar" href="#warning">Warning</a></nav></div>
 <div class="right"><h1>DiscScope</h1><div class="nums" id="nums" role="group" aria-label="Patterns"></div>
-<div class="get"><a class="exit" href="DiscScope.zip" download>Download</a><p class="note">Free for Windows. Nothing else to install.</p></div></div>
+<div class="get"><a class="exit" href="DiscScope.zip" download>Download</a><p class="note">Free for Windows. Nothing else to install.</p><p class="note">Also free for:</p><nav class="bars more" aria-label="Other downloads"><a class="bar" href="https://github.com/JUSTJINX-afk/discscope/releases/latest/download/DiscScope-mac.dmg">Mac</a><a class="bar" href="https://github.com/JUSTJINX-afk/discscope/releases/latest/download/DiscScope-linux.AppImage">Linux</a><a class="bar" href="https://github.com/JUSTJINX-afk/discscope/releases/latest/download/DiscScope-iphone-ipad.ipa">iPhone / iPad</a><a class="bar" href="https://github.com/JUSTJINX-afk/discscope/releases/latest/download/DiscScope-android.apk">Android</a></nav></div></div>
 </div>
 <section id="warning"><h2>Seizure warning</h2><p>The visuals flash quickly with bright colors. Don't use them if flashing lights can affect you. Nothing on this page moves until you press the play button.</p></section>
 <section id="player"><h2>Put in a CD and it plays</h2><p>DiscScope finds the audio tracks, skips data tracks and starts by itself. You can also add MP3, WAV, FLAC and OGG songs, one at a time or a whole folder. Continue, shuffle, program and repeat all work.</p><img class="shot" src="img/player.png" width="1280" height="960" loading="lazy" alt="The DiscScope player screen: round colored buttons, track numbers and an EXIT button on a blue background"></section>
-<section id="start"><h2>Setup</h2><ol><li>Download the zip and unzip it.</li><li>Open <b>DiscScope.exe</b>. Windows may warn you because the program isn't signed. Click <b>More info</b>, then <b>Run anyway</b>.</li><li>Put in an audio CD, or use <b>File &gt; Add Songs</b>.</li><li>Press <b>Alt+3</b> for the visuals.</li></ol></section>
+<section id="start"><h2>Setup</h2><h3>Windows</h3><ol><li>Download the zip and unzip it.</li><li>Open <b>DiscScope.exe</b>. Windows may warn you because the program isn't signed. Click <b>More info</b>, then <b>Run anyway</b>.</li><li>Put in an audio CD, or use <b>File &gt; Add Songs</b>.</li><li>Press <b>Alt+3</b> for the visuals.</li></ol>
+<h3>Mac</h3><ol><li>Open the file and drag DiscScope into Applications.</li><li>Open it. If your Mac blocks it because the program isn't signed, go to <b>System Settings &gt; Privacy &amp; Security</b> and click <b>Open Anyway</b>.</li><li>Press <b>M</b> for the menu. Needs macOS 11 or newer.</li></ol>
+<h3>Linux</h3><ol><li>Right click the file, open <b>Properties</b> and allow it to run as a program.</li><li>Double click it, then press <b>M</b> for the menu. It's for 64-bit PCs.</li></ol>
+<h3>iPhone and iPad</h3><ol><li>This one isn't in the App Store. Put it on with a sideloading app such as AltStore or Sideloadly and your own Apple account.</li><li>With a free Apple account, it stops opening after 7 days until you install it again.</li><li>Tap <b>Songs</b> to add music. Needs iOS 14 or newer.</li></ol>
+<h3>Android</h3><ol><li>Open the file on your phone and allow the install when it asks.</li><li>Tap <b>Songs</b> to add music. Needs Android 7 or newer.</li></ol>
+<p>Phones and tablets play songs, not CDs.</p></section>
 <section id="controls"><h2>Controls</h2><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody>
-<tr><td>Alt+3</td><td>Open or close the visuals</td></tr><tr><td>Left / Right</td><td>Change the pattern</td></tr><tr><td>Ctrl+X</td><td>Change the color</td></tr><tr><td>E</td><td>Trails: none, short, long, burn</td></tr><tr><td>Up / Down</td><td>Faster or slower</td></tr><tr><td>Space</td><td>Play or pause</td></tr><tr><td>F11</td><td>Full screen</td></tr></tbody></table></section>
+<tr><td>Alt+3</td><td>Open or close the visuals</td></tr><tr><td>M</td><td>Open the menu (Mac and Linux)</td></tr><tr><td>Left / Right</td><td>Change the pattern</td></tr><tr><td>Ctrl+X</td><td>Change the color</td></tr><tr><td>E</td><td>Trails: none, short, long, burn</td></tr><tr><td>Up / Down</td><td>Faster or slower</td></tr><tr><td>Space</td><td>Play or pause</td></tr><tr><td>F11</td><td>Full screen</td></tr></tbody></table></section>
 </main><footer><p>DiscScope is a free fan project inspired by the CD player on the original PlayStation (PS1). It contains no Sony code or graphics files, and it isn't connected to or approved by Sony. PlayStation is a trademark of Sony Interactive Entertainment.</p><p>Sound by miniaudio and stb_vorbis. The menu lettering was drawn for DiscScope. Small text is set in Lato.</p></footer>
 <script>
 const names="Glow Burst Discs Radar Wave Stripes Ribbon Mountain Rays Dashes Flower Line Mirror Scribble Blocks Column Petals Pipes Blur Sides Tangle Spikes Rings Snake".split(" ");
