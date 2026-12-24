@@ -10,13 +10,14 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: apps
+  group: apps${{ contains(github.event.head_commit.message, '[android only]') && '-android' || '' }}
   cancel-in-progress: true
 env:
   SDL_TAG: release-3.4.22
 
 jobs:
   linux:
+    if: "!contains(github.event.head_commit.message, '[android only]')"
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
@@ -41,6 +42,7 @@ jobs:
         with: { name: picture-linux, path: linux.png }
 
   mac:
+    if: "!contains(github.event.head_commit.message, '[android only]')"
     runs-on: macos-15
     timeout-minutes: 40
     steps:
@@ -65,6 +67,7 @@ jobs:
         with: { name: picture-mac, path: mac.png }
 
   ios:
+    if: "!contains(github.event.head_commit.message, '[android only]')"
     runs-on: macos-15
     timeout-minutes: 50
     steps:
@@ -132,7 +135,9 @@ jobs:
           adb logcat -b events -d | grep -iE 'relaunch|configuration' | tail -8 || true
           echo 'Now make Android rebuild the screen'; OLD=$(adb shell pidof io.github.justjinx_afk.discscope)
           adb shell cmd overlay list | grep -A9 '^android' | head; for m in threebutton gestural; do adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.$m || true; sleep 8; done
-          NEW=$(adb shell pidof io.github.justjinx_afk.discscope); echo "before: $OLD, after: $NEW"; adb logcat -b events -d | grep -iE 'relaunch' | tail -4 || true
+          NEW=$(adb shell pidof io.github.justjinx_afk.discscope || true); echo "before: $OLD, after: $NEW"; adb logcat -b events -d | grep -iE 'relaunch' | tail -4 || true
+          adb logcat -b events,main,system,crash -d -v brief | sed -n '/navbar/,$p' | grep -iE 'discscope|SDL  |AndroidRuntime|BAL|Background activity' | cut -c1-260 | tail -60
+          [ -n "$NEW" ] && [ "$NEW" != "$OLD" ]
           adb exec-out screencap -p > android-2.png; adb emu kill || true
           python3 -m venv v && v/bin/pip install -q pillow && v/bin/python apps/checkpicture.py android.png android-2.png
       - uses: actions/upload-artifact@v4

@@ -11,8 +11,14 @@ public class RestartActivity extends Activity {
         super.onCreate(state);
         int old = getIntent().getIntExtra("old", 0);
         if (old > 0) Process.killProcess(old);
-        startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
-        finish();
-        Runtime.getRuntime().exit(0);
+    }
+
+    // Android only lets an app that's on the screen open another screen, so wait until this one is.
+    @Override protected void onResume() {
+        super.onResume();
+        getWindow().getDecorView().postDelayed(() -> {
+            startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            finish();
+        }, 400);
     }
 }
