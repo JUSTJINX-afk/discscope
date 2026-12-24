@@ -127,16 +127,16 @@ jobs:
           emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
           sleep 5; kill -0 $! || { cat emulator.log; exit 1; }
           timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emulator.log; adb devices; exit 1; }
-          adb install DiscScope-android.apk
+          adb install DiscScope-android.apk; adb shell settings put secure immersive_mode_confirmations confirmed      # skips Android's own "Viewing full screen" tip
           adb shell am start -W -n io.github.justjinx_afk.discscope/.MainActivity; sleep 15
-          adb exec-out screencap -p > android.png
+          adb exec-out screencap -p > android.png; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
           adb logcat -d | grep -iE 'discscope|SDL|AndroidRuntime' | tail -40
           adb shell pidof io.github.justjinx_afk.discscope
           adb logcat -b events -d | grep -iE 'relaunch|configuration' | tail -8 || true
           echo 'Now make Android rebuild the screen'; OLD=$(adb shell pidof io.github.justjinx_afk.discscope)
           adb shell cmd overlay list | grep -A9 '^android' | head; for m in threebutton gestural; do adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.$m || true; sleep 8; done
           NEW=$(adb shell pidof io.github.justjinx_afk.discscope || true); echo "before: $OLD, after: $NEW"; adb logcat -b events -d | grep -iE 'relaunch' | tail -4 || true
-          adb logcat -b events,main,system,crash -d -v brief | sed -n '/navbar/,$p' | grep -iE 'discscope|SDL  |AndroidRuntime|BAL|Background activity' | cut -c1-260 | tail -60
+          adb logcat -b events,main,system,crash -d -v brief | sed -n '/navbar/,$p' | grep -E 'discscope|V/SDL|AndroidRuntime|Background activity' | cut -c1-260 | tail -60
           [ -n "$NEW" ] && [ "$NEW" != "$OLD" ]
           adb exec-out screencap -p > android-2.png; adb emu kill || true
           python3 -m venv v && v/bin/pip install -q pillow && v/bin/python apps/checkpicture.py android.png android-2.png
