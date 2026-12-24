@@ -10,6 +10,9 @@
 #include <sys/param.h>
 #endif
 #endif
+#if defined(PHONE_APP) || defined(__ANDROID__)
+#define TOUCH_BARS
+#endif
 #define SDL_MAIN_USE_CALLBACKS
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -25,7 +28,7 @@ static SDL_Window *window; static SDL_Renderer *renderer; static SDL_Texture *pi
 static Uint32 userEvent; static bool quitting = false; enum { MSG_FILES = 0x8100, MSG_LIBRARY };
 
 static void post(int msg, intptr_t a, void *p) { SDL_Event e; SDL_zero(e); e.type = userEvent; e.user.code = msg; e.user.data1 = p; e.user.data2 = (void *)a; SDL_PushEvent(&e); }
-static void setTitle(const wstring &s) { SDL_SetWindowTitle(window, toUtf8(s).c_str()); }
+static void setTitle(const wstring &s) { SDL_SetWindowTitle(window, toUtf8(HAS_CD && s == L"DiscScope" ? L"DiscScope - press M for the menu" : s).c_str()); }
 static void closeApp() { quitting = true; }
 static void openPage(const wchar_t *url) { SDL_OpenURL(toUtf8(url).c_str()); }
 static void visualChanged(bool) { menuOpen = false; touchUntil = 0; }
@@ -136,14 +139,17 @@ static void menuPick(int i) {
     case DO_CLEAR: if (!useCd) { stop(); program.clear(); } songs.clear(); if (!useCd) { page = 0; rebuild(-1); } break;
     case DO_CD: useList(true); if (!player.loaded && !order.empty()) { fails = 0; playAt(0); } break;
     case DO_LIST: useList(false); if (!player.loaded && !order.empty()) { fails = 0; playAt(0); } break;
-    case DO_KEYS: SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "DiscScope controls", "Alt+3: visuals on or off\nSpace: play or pause\nN / B: next or previous track\n+ / -: volume\nF11: full screen\nEsc: back\nCtrl+O: add songs\nCtrl+F: add a folder\n\nIn the visuals\nLeft / Right: change the pattern\nCtrl+X: change the color (hold to keep going)\nE: trails\nUp / Down: faster or slower\n\nWarning: the visuals flash. Don't use them if flashing lights can give you seizures.", window); break;
+    case DO_KEYS: SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "DiscScope controls", "M or right click: menu\nAlt+3: visuals on or off\nSpace: play or pause\nN / B: next or previous track\n+ / -: volume\nF11: full screen\nEsc: back\nCtrl+O: add songs\nCtrl+F: add a folder\n\nIn the visuals\nLeft / Right: change the pattern\nCtrl+X: change the color (hold to keep going)\nE: trails\nUp / Down: faster or slower\n\nWarning: the visuals flash. Don't use them if flashing lights can give you seizures.", window); break;
     }
 }
 
 // ------------------------------------------------------------- controls
+static void openMenu() { if (menuOpen) menuOpen = false; else menuPick(-1); }
 static float downX, downY; static bool downTouch = false;
 static void mouse(const SDL_Event &e) {
     bool motion = e.type == SDL_EVENT_MOUSE_MOTION, dn = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN, touch = (motion ? e.motion.which : e.button.which) == SDL_TOUCH_MOUSEID;
+    if (!motion) { static Uint64 last[2][8]; Uint64 &l = last[dn][e.button.button & 7], was = l; l = e.button.timestamp; if (was && l - was < 10000000) return; }     // some systems report one click twice
+    if (dn && e.button.button == SDL_BUTTON_RIGHT && !showVis && !updateOpen) { openMenu(); return; }
     if (!motion && e.button.button != SDL_BUTTON_LEFT) return; float x = motion ? e.motion.x : e.button.x, y = motion ? e.motion.y : e.button.y;
     mx = std::max(0, std::min(W - 1, int(x))); my = std::max(0, std::min(H - 1, int(y))); if (touch != !pointer) pointer = !touch;
     if (dn) { downX = x; downY = y; downTouch = touch; }
@@ -166,6 +172,7 @@ static void key(const SDL_KeyboardEvent &k) {
     switch (k.key) {
     case SDLK_SPACE: playPause(); break; case SDLK_N: case SDLK_MEDIA_NEXT_TRACK: click(B_NEXT); break; case SDLK_B: case SDLK_MEDIA_PREVIOUS_TRACK: click(B_PREV); break; case SDLK_MEDIA_PLAY_PAUSE: playPause(); break;
     case SDLK_PLUS: case SDLK_EQUALS: case SDLK_KP_PLUS: volume(.1f); break; case SDLK_MINUS: case SDLK_KP_MINUS: volume(-.1f); break;
+    case SDLK_M: if (!k.repeat && !showVis && !updateOpen) openMenu(); break;
     case SDLK_RETURN: if (updateOpen && !showVis) click(updateNew ? B_UPDATE : B_LATER); break;
     case SDLK_AC_BACK: case SDLK_ESCAPE: if (box) click(B_LATER); else if (showVis) visual(false); else if (full) fullscreen(); else if (k.key == SDLK_AC_BACK) SDL_MinimizeWindow(window); break;
     case SDLK_RIGHT: if (showVis) scene(1); break; case SDLK_LEFT: if (showVis) scene(-1); break; case SDLK_UP: if (showVis) speed(1); break; case SDLK_DOWN: if (showVis) speed(-1); break;
@@ -186,7 +193,7 @@ SDL_AppResult SDL_AppInit(void **, int argc, char **argv) {
     if (!SDL_CreateWindowAndRenderer("DiscScope", h * 4 / 3, h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (HAS_CD ? 0 : SDL_WINDOW_FULLSCREEN), &window, &renderer)) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "DiscScope", SDL_GetError(), 0); return SDL_APP_FAILURE; }
     SDL_SetWindowMinimumSize(window, 360, 270); SDL_SetRenderVSync(renderer, 1); SDL_SetRenderLogicalPresentation(renderer, W, H, SDL_LOGICAL_PRESENTATION_LETTERBOX);
     if (HAS_CD) SDL_HideCursor(); else pointer = false, mx = my = 0; if (!HAS_CD) scanned = noDrive = true; SDL_AddEventWatch(leaving, 0);
-    makeBack(); visual(false); player.start(); if (!player.devOk) say(L"No speakers or headphones found."); if (HAS_CD) background(watchDrives, 0); checkForUpdate(false);
+    makeBack(); visual(false); setTitle(L"DiscScope"); player.start(); if (!player.devOk) say(L"No speakers or headphones found."); if (HAS_CD) background(watchDrives, 0); checkForUpdate(false);
 #ifdef PHONE_APP
     appleLibrary();
 #endif

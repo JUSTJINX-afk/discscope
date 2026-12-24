@@ -203,8 +203,10 @@ static void icon(int id, float x, float y) {
     }
 }
 #ifdef APP_MENU
-// Systems without a Windows menu bar get three more buttons, a menu box and touch controls.
+// Systems without a Windows menu bar get a menu box. Phones and tablets have no keys, so they also get three more buttons and touch controls.
+#ifdef TOUCH_BARS
 static const Bar appBars[] = { { B_SONGS,131,420,213,442,L"SONGS" }, { B_VISUALS,235,420,317,442,L"VISUALS" }, { B_MENU,339,420,421,442,L"MENU" } };
+#endif
 static bool menuOpen = false, pointer = true; static wstring menuTitle; static vector<wstring> menuRows; static unsigned touchUntil = 0;
 static void menuPick(int row); static void addSongsPressed();
 static bool inBar(const Bar &b, int x, int y) { return x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1; }
@@ -216,7 +218,9 @@ static const Bar okBar = { B_LATER,268,350,372,376,L"OK" };
 static int hit(int x, int y) {
 #ifdef APP_MENU
     if (menuOpen && !updateOpen) { for (int i = 0; i < int(menuRows.size()); i++) if (inBar(rowBar(i), x, y)) return B_ROW + i; return inBar(okBar, x, y) ? B_LATER : 0; }
+#ifdef TOUCH_BARS
     if (!updateOpen) for (auto &b : appBars) if (inBar(b, x, y)) return b.id;
+#endif
 #endif
     if (updateOpen && !updateNew) return x >= okBar.x0 && x < okBar.x1 && y >= okBar.y0 && y < okBar.y1 ? B_LATER : 0;
     if (updateOpen) { for (auto &b : updateBars) if (x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1) return b.id; return 0; }
@@ -254,7 +258,7 @@ static void drawPlayer() {
         box(screen, b.x0, b.y0, b.x1, b.y1, sel ? Col{ 110,110,225 } : Col{ 45,45,125 }, hot == b.id ? .9f : .55f); text(NORMAL, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, b.s, MID_);
     }
     text(EXIT_, 461, 386, L"EXIT", MID_);
-#ifdef APP_MENU
+#ifdef TOUCH_BARS
     for (auto &b : appBars) { box(screen, b.x0, b.y0, b.x1, b.y1, { 45,45,125 }, hot == b.id ? .9f : .55f); text(NORMAL, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, b.s, MID_); }
 #endif
     // The window in the middle
