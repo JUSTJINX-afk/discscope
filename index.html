@@ -81,6 +81,8 @@ const ua=navigator.userAgent,touch=navigator.maxTouchPoints>0;
 const device=/iPhone|iPod/.test(ua)?"iphone":/iPad/.test(ua)||(/Macintosh/.test(ua)&&touch)?"ipad":/Android/.test(ua)?"android":/Mac OS X|Macintosh/.test(ua)?"mac":/Linux|X11|CrOS/.test(ua)?"linux":"windows";
 const mine=document.querySelector(`[data-for=${device}]`),notes={windows:"Free for Windows. Nothing else to install.",mac:"Free for Mac.",linux:"Free for Linux. Pick the file for your system.",iphone:"Free for iPhone. You have to sideload it.",ipad:"Free for iPad. You have to sideload it.",android:"Free for Android."};
 $("get").href=mine.getAttribute("href");$("forwhat").textContent=notes[device];
-if(device!=="windows"&&device!=="linux"){const how=document.createElement("a");how.href="#"+(device==="ipad"?"iphone":device);how.textContent="How to install it";how.style.color="inherit";$("forwhat").append(" ",how)}
+// On an iPad the page only talks about the iPad.
+if(device==="ipad"){const h=$("iphone");h.id="ipad";h.textContent="iPad";document.querySelector("[data-for=iphone]").remove()}
+if(device!=="windows"&&device!=="linux"){const how=document.createElement("a");how.href="#"+device;how.textContent="How to install it";how.style.color="inherit";$("forwhat").append(" ",how)}
 document.querySelectorAll("#others a").forEach(a=>a.hidden=a===mine);
 </script></body></html>
