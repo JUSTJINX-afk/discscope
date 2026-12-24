@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DiscScope: a CD player with 24 retro visualizers</title>
+<meta name="description" content="A free Windows program that plays audio CDs and your own songs, with 24 visual patterns drawn the way a 1990s console would.">
+<meta property="og:title" content="DiscScope"><meta property="og:description" content="Plays audio CDs and your own songs, with 24 retro visual patterns. Free for Windows."><meta property="og:image" content="img/player.png">
+<link rel="icon" href="src/app.ico">
+<style>
+@font-face{font-family:DiscScope;src:url(img/discscope.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Lato;src:url(img/lato-Regular.woff2) format("woff2");font-display:swap}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html{color-scheme:dark;cursor:url(img/cursor.png) 0 0,auto;background:#04031e}
+a,button{cursor:url(img/cursor.png) 0 0,pointer}
+body{margin:0;color:#fafafa;font:18px/1.55 Lato,system-ui,sans-serif;background:url(img/dither.png) 0 0/8px,radial-gradient(ellipse 820px 640px at 46% 400px,#7070ee,#4a4aa8 32%,#1d1c5e 68%,#04031e) no-repeat;image-rendering:pixelated}
+main{max-width:1120px;margin:auto;padding:36px 24px 0}
+h1,h2,.bar,.ball,.name,.exit,th,b{font-family:DiscScope,Impact,sans-serif;font-weight:400;text-shadow:2px 3px 0 #0e0e32}
+.ball{--c:240 58%;border:0;border-radius:50%;color:#fff;display:grid;place-items:center;aspect-ratio:1;padding:0;background:radial-gradient(circle at 41% 42%,hsl(var(--c) 66%),hsl(var(--c) 45%) 30%,hsl(var(--c) 20%) 72%,hsl(var(--c) 6%))}
+.ball:hover{filter:brightness(1.3)}.ball:active{transform:scale(.93)}
+.ball svg{width:56%;fill:#08090c}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.deck{display:grid;grid-template-columns:62px minmax(0,1.55fr) minmax(0,1fr);gap:26px 36px;align-items:start}
+.keys{display:grid;gap:16px}
+.read{display:flex;align-items:center;gap:16px;margin-bottom:18px;min-height:64px}
+.read .ball{width:64px;font-size:28px;flex:none}.name{font-size:30px;line-height:1.1}
+.screen{position:relative;aspect-ratio:4/3;background:#000;border:3px solid;border-color:#32328a #26266e #26266e #32328a}
+.screen img,.screen video{position:absolute;inset:0;width:100%;height:100%}
+h1{margin:0 0 26px;font-size:clamp(34px,4.4vw,46px);line-height:1;text-align:center;padding:20px 8px 18px;border:3px solid #5555b9;background:linear-gradient(90deg,#040428,#2230aa,#040428)}
+.nums{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}.nums .ball{font-size:19px}
+.nums [aria-pressed=true]{background:none}
+.bars{display:flex;flex-wrap:wrap;gap:14px 22px;margin-top:22px}
+.bar{display:block;padding:8px 14px 6px;font-size:21px;line-height:1.2;color:#fff;text-decoration:none;background:#2d2d7dcc;border:0}.bar:hover,.bar[aria-pressed=true]{background:#6e6ee1}
+.exit{display:grid;place-items:center;margin:30px auto 0;width:100%;max-width:392px;aspect-ratio:196/56;font-size:clamp(26px,3vw,34px);color:#fff;text-decoration:none;background:url(img/splash.png) center/100% 100%}.exit:hover{filter:brightness(1.12) saturate(1.2)}
+.note{text-align:center;margin:10px 0 0;font-size:16px}
+h2{font-size:32px;line-height:1.15;margin:0 0 14px;text-wrap:balance}
+section{border:3px solid;border-color:#32328a #26266e #26266e #32328a;background:#1a1a58cc;padding:26px 28px;margin-top:36px}
+section p,ol{max-width:64ch;margin:0 0 12px}ol{padding-left:24px}li{margin:8px 0}b{font-size:.95em;text-shadow:none}
+.shot{width:100%;height:auto;display:block;margin-top:18px}
+table{border-collapse:collapse;width:100%;max-width:640px}th,td{text-align:left;padding:9px 16px 9px 0;border-bottom:2px solid #34348c}td:first-child{white-space:nowrap}
+footer{max-width:1120px;margin:auto;padding:36px 24px 48px;font-size:16px;color:#c4c4ec}footer p{max-width:70ch;margin:0 0 10px}
+@media(max-width:860px){main{padding:20px 16px 0}.deck{display:flex;flex-direction:column;align-items:stretch;gap:22px}.right{display:contents}h1{order:-1;margin:0}.keys{order:1;grid-template-columns:repeat(4,58px);justify-content:center}.mid{order:0}.nums{order:2}.get{order:3}.exit{margin-top:4px}section{padding:20px 18px}h2{font-size:26px}}
+</style></head><body><main>
+<div class="deck">
+<div class="keys" role="group" aria-label="Pattern controls">
+<button class="ball" style="--c:145 78%" id="next" aria-label="Next pattern"><svg viewBox="0 0 24 24"><path d="M1 5l10 7-10 7zM11 5l10 7-10 7zM21 5h3v14h-3z"/></svg></button>
+<button class="ball" id="play" aria-label="Play the pattern. It flashes."><svg viewBox="0 0 24 24"><path d="M3 5l19 7-19 7z"/></svg></button>
+<button class="ball" style="--c:0 90%" id="stop" aria-label="Stop"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg></button>
+<button class="ball" style="--c:56 80%" id="prev" aria-label="Previous pattern"><svg viewBox="0 0 24 24"><path d="M23 5l-10 7 10 7zM13 5L3 12l10 7zM0 5h3v14H0z"/></svg></button></div>
+<div class="mid"><div class="read"><span class="ball" id="num">1</span><span class="name" id="label" aria-live="polite">Glow</span></div>
+<div class="screen"><img id="still" src="img/01.png" alt="The Glow pattern"><video id="clip" muted loop playsinline hidden></video></div>
+<nav class="bars"><a class="bar" href="#player">Player</a><a class="bar" href="#start">Setup</a><a class="bar" href="#controls">Controls</a><a class="bar" href="#warning">Warning</a></nav></div>
+<div class="right"><h1>DiscScope</h1><div class="nums" id="nums" role="group" aria-label="Patterns"></div>
+<div class="get"><a class="exit" href="DiscScope.zip" download>Download</a><p class="note">Free for Windows. Nothing else to install.</p></div></div>
+</div>
+<section id="warning"><h2>Seizure warning</h2><p>The visuals flash quickly with bright colors. Don't use them if flashing lights can affect you. Nothing on this page moves until you press the play button.</p></section>
+<section id="player"><h2>Put in a CD and it plays</h2><p>DiscScope finds the audio tracks, skips data tracks and starts by itself. You can also add MP3, WAV, FLAC and OGG songs, one at a time or a whole folder. Continue, shuffle, program and repeat all work.</p><img class="shot" src="img/player.png" width="1280" height="960" loading="lazy" alt="The DiscScope player screen: round colored buttons, track numbers and an EXIT button on a blue background"></section>
+<section id="start"><h2>Setup</h2><ol><li>Download the zip and unzip it.</li><li>Open <b>DiscScope.exe</b>. Windows may warn you because the program isn't signed. Click <b>More info</b>, then <b>Run anyway</b>.</li><li>Put in an audio CD, or use <b>File &gt; Add Songs</b>.</li><li>Press <b>Alt+3</b> for the visuals.</li></ol></section>
+<section id="controls"><h2>Controls</h2><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Alt+3</td><td>Open or close the visuals</td></tr><tr><td>Left / Right</td><td>Change the pattern</td></tr><tr><td>Ctrl+X</td><td>Change the color</td></tr><tr><td>E</td><td>Trails: none, short, long, burn</td></tr><tr><td>Up / Down</td><td>Faster or slower</td></tr><tr><td>Space</td><td>Play or pause</td></tr><tr><td>F11</td><td>Full screen</td></tr></tbody></table></section>
+</main><footer><p>DiscScope is a free fan project inspired by the CD player on the original PlayStation (PS1). It contains no Sony code or graphics files, and it isn't connected to or approved by Sony. PlayStation is a trademark of Sony Interactive Entertainment.</p><p>Sound by miniaudio and stb_vorbis. The menu lettering was drawn for DiscScope. Small text is set in Lato.</p></footer>
+<script>
+const names="Glow Burst Discs Radar Wave Stripes Ribbon Mountain Rays Dashes Flower Line Mirror Scribble Blocks Column Petals Pipes Blur Sides Tangle Spikes Rings Snake".split(" ");
+const hues=["16 84%","34 82%","52 74%","56 78%","152 74%","240 58%"],$=id=>document.getElementById(id),clip=$("clip");let now=0,moving=false;
+function show(i){now=(i+24)%24;const n=String(now+1).padStart(2,"0");$("still").src=`img/${n}.png`;$("still").alt=`The ${names[now]} pattern`;$("num").textContent=now+1;$("label").textContent=names[now];
+[...$("nums").children].forEach((b,k)=>b.setAttribute("aria-pressed",k===now));
+if(moving){clip.src=`clips/${n}.mp4`;clip.hidden=false;clip.play().catch(()=>{})}else{clip.pause();clip.hidden=true}}
+names.forEach((n,i)=>{const b=document.createElement("button");b.className="ball";b.textContent=i+1;b.style.setProperty("--c",hues[i%6]);b.setAttribute("aria-label",`${i+1}, ${n}`);b.onclick=()=>show(i);$("nums").append(b)});
+$("next").onclick=()=>show(now+1);$("prev").onclick=()=>show(now-1);$("play").onclick=()=>{moving=true;show(now)};$("stop").onclick=()=>{moving=false;show(now)};show(0);
+</script></body></html>
