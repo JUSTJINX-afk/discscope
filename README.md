@@ -4,7 +4,7 @@
 
 A free program for Windows, Mac, Linux, iPhone, iPad and Android. It plays audio CDs (on computers) and your own songs, with 24 visual patterns in chunky 1990s console graphics.
 
-**Download:** [Windows](DiscScope.zip) · [Mac](https://github.com/JUSTJINX-afk/discscope/releases/latest/download/DiscScope-mac.dmg) · [Linux](https://github.com/JUSTJINX-afk/discscope/releases/latest/download/DiscScope-linux.AppImage) · [iPhone and iPad](https://github.com/JUSTJINX-afk/discscope/releases/latest/download/DiscScope-iphone-ipad.ipa) · [Android](https://github.com/JUSTJINX-afk/discscope/releases/latest/download/DiscScope-android.apk)
+**Download:** [Windows](DiscScope.zip) · [Mac](https://github.com/JUSTJINX-afk/discscope/releases/latest/download/DiscScope-mac.dmg) · Linux ([AppImage](https://github.com/JUSTJINX-afk/discscope/releases/latest/download/DiscScope-linux.AppImage), [.deb](https://github.com/JUSTJINX-afk/discscope/releases/latest/download/DiscScope-linux.deb), [.rpm](https://github.com/JUSTJINX-afk/discscope/releases/latest/download/DiscScope-linux.rpm), [Flatpak](https://github.com/JUSTJINX-afk/discscope/releases/latest/download/DiscScope-linux.flatpak), [.tar.gz](https://github.com/JUSTJINX-afk/discscope/releases/latest/download/DiscScope-linux.tar.gz)) · [iPhone and iPad](https://github.com/JUSTJINX-afk/discscope/releases/latest/download/DiscScope-iphone-ipad.ipa) · [Android](https://github.com/JUSTJINX-afk/discscope/releases/latest/download/DiscScope-android.apk)
 
 Setup steps are on the [website](https://justjinx-afk.github.io/discscope/#start). On a computer, press **Alt+3** for the visuals.
 
