@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: apps${{ contains(github.event.head_commit.message, '[android only]') && '-android' || '' }}
+  group: apps${{ contains(github.event.head_commit.message, '[android only]') && '-android' || contains(github.event.head_commit.message, '[linux only]') && '-linux' || '' }}
   cancel-in-progress: true
 env:
   SDL_TAG: release-3.4.22
@@ -25,24 +25,36 @@ jobs:
       - run: git clone -q --depth 1 -b $SDL_TAG https://github.com/libsdl-org/SDL apps/SDL
       - run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxfixes-dev libwayland-dev libxkbcommon-dev libdecor-0-dev wayland-protocols libegl-dev libgl-dev libdbus-1-dev xvfb imagemagick
+          sudo apt-get install -y -q rpm flatpak imagemagick
           sudo curl -fsSL -o /usr/local/bin/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           sudo chmod +x /usr/local/bin/appimagetool
-      - run: cmake -S apps -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build --target discscope
-      - run: APPIMAGE_EXTRACT_AND_RUN=1 apps/linux/appimage.sh build/discscope DiscScope-linux.AppImage
-      - name: Open it
-        run: |
-          chmod +x DiscScope-linux.AppImage
-          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -s '-screen 0 1280x1024x24' sh -c './DiscScope-linux.AppImage & sleep 8; import -window root linux.png; kill -0 $!'
-          pip3 install -q pillow && python3 apps/checkpicture.py linux.png
+      - run: |
+          docker build -q -t old - < apps/linux/build-old.Dockerfile
+          docker run --rm -v $PWD:/src old sh -c 'cmake -S /src/apps -B /src/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build /src/build --target discscope && strip /src/build/discscope'
+      - run: APPIMAGE_EXTRACT_AND_RUN=1 apps/linux/packages.sh build/discscope files
       - uses: actions/upload-artifact@v4
-        with: { name: linux, path: DiscScope-linux.AppImage }
+        with: { name: linux, path: files }
+      - name: Install and open it on each kind of Linux
+        run: |
+          mkdir pictures; I="debian:11 debian:latest ubuntu:20.04 ubuntu:latest linuxmintd/mint22-amd64 rockylinux:9 fedora:latest opensuse/leap:15.6 opensuse/tumbleweed archlinux:latest"
+          for i in $I; do n=$(echo $i | tr ':/' '--'); (timeout 600 docker run --rm -v $PWD/files:/p:ro -v $PWD/apps/linux/try.sh:/try.sh:ro -v $PWD/pictures:/out $i sh /try.sh /p /out/$n.xwd > $n.log 2>&1; echo $? > $n.code) & done; wait
+          bad=0; for i in $I; do n=$(echo $i | tr ':/' '--'); if [ "$(cat $n.code)" = 0 ]; then tail -1 $n.log; else bad=1; echo "::error::$i failed"; tail -15 $n.log; fi; done
+          sudo chown -R $USER pictures; for f in pictures/*.xwd; do convert xwd:$f ${f%.xwd}.png && rm $f; done
+          exit $bad
+      - name: Open the AppImage and the Flatpak
+        run: |
+          sudo apt-get install -y -q xvfb dbus-x11; chmod +x files/DiscScope-linux.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a -s '-screen 0 1280x1024x24' sh -c 'files/DiscScope-linux.AppImage & sleep 8; import -window root pictures/appimage.png; kill -0 $!'
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive files/DiscScope-linux.flatpak
+          dbus-run-session xvfb-run -a -s '-screen 0 1280x1024x24' sh -c 'flatpak run --user io.github.justjinx_afk.discscope & sleep 12; import -window root pictures/flatpak.png; kill -0 $!'
+      - run: pip3 install -q pillow && python3 apps/checkpicture.py pictures/*.png
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: picture-linux, path: linux.png }
+        with: { name: picture-linux, path: pictures }
 
   mac:
-    if: "!contains(github.event.head_commit.message, '[android only]')"
+    if: "!contains(github.event.head_commit.message, '[linux only]') && !contains(github.event.head_commit.message, '[android only]')"
     runs-on: macos-15
     timeout-minutes: 40
     steps:
@@ -67,7 +79,7 @@ jobs:
         with: { name: picture-mac, path: mac.png }
 
   ios:
-    if: "!contains(github.event.head_commit.message, '[android only]')"
+    if: "!contains(github.event.head_commit.message, '[linux only]') && !contains(github.event.head_commit.message, '[android only]')"
     runs-on: macos-15
     timeout-minutes: 50
     steps:
@@ -101,6 +113,7 @@ jobs:
         with: { name: picture-ios, path: ios-*.png }
 
   android:
+    if: "!contains(github.event.head_commit.message, '[linux only]')"
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
@@ -148,7 +161,7 @@ jobs:
 
   release:
     needs: [linux, mac, ios, android]
-    if: contains(github.event.head_commit.message, '[release]')
+    if: "!cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && contains(github.event.head_commit.message, '[release]')"
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -163,4 +176,4 @@ jobs:
           awk 'NR>1 && !/^-/ {exit} NR>1' version.txt > notes.md
           cp DiscScope.zip DiscScope-windows.zip
           gh release view v$V > /dev/null 2>&1 || gh release create v$V --target "$GITHUB_SHA" --title "DiscScope $V" --notes-file notes.md
-          gh release upload v$V --clobber DiscScope-windows.zip files/linux/* files/mac/* files/ios/* files/android/*
+          gh release upload v$V --clobber DiscScope-windows.zip $(find files -type f -name 'DiscScope-*')

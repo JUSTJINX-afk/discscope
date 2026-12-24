@@ -188,6 +188,9 @@ static bool SDLCALL leaving(void *, SDL_Event *e) { if (e->type == SDL_EVENT_WIL
 
 SDL_AppResult SDL_AppInit(void **, int argc, char **argv) {
     SDL_SetAppMetadata("DiscScope", VERSION, "io.github.justjinx_afk.discscope"); SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight Portrait PortraitUpsideDown"); SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1"); SDL_SetHint(SDL_HINT_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK, "0");
+#if defined(__linux__) && !defined(__ANDROID__)
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland");      // X11 first, because some Wayland desktops give no title bar
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO)) { SDL_Log("%s", SDL_GetError()); return SDL_APP_FAILURE; } SDL_InitSubSystem(SDL_INIT_GAMEPAD); userEvent = SDL_RegisterEvents(1);
     int h = 960; SDL_Rect r; if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &r)) h = std::max(480, std::min(1440, (r.h - 60) / 240 * 240));
     if (!SDL_CreateWindowAndRenderer("DiscScope", h * 4 / 3, h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (HAS_CD ? 0 : SDL_WINDOW_FULLSCREEN), &window, &renderer)) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "DiscScope", SDL_GetError(), 0); return SDL_APP_FAILURE; }

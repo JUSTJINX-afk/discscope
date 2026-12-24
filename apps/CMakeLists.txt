@@ -55,4 +55,5 @@ elseif(ANDROID)
   target_link_libraries(${APP} PRIVATE log android)
 else()
   target_link_libraries(${APP} PRIVATE ${CMAKE_DL_LIBS} pthread m)
+  target_link_options(${APP} PRIVATE -static-libstdc++ -static-libgcc)      # so it also runs on older Linux versions
 endif()
