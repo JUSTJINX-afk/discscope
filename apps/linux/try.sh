@@ -4,7 +4,7 @@
 set -e
 P=$1; . /etc/os-release
 case "$ID $ID_LIKE" in
-*debian*) export DEBIAN_FRONTEND=noninteractive; apt-get update -qq; apt-get install -y -qq "$P/DiscScope-linux.deb" xvfb > /dev/null;;
+*debian*) export DEBIAN_FRONTEND=noninteractive; [ "$ID$VERSION_ID" != debian11 ] || sed -i /security/d /etc/apt/sources.list; apt-get update -qq; apt-get install -y -qq --allow-downgrades "$P/DiscScope-linux.deb" xvfb > /dev/null;;
 *suse*) zypper -q --non-interactive --no-gpg-checks install --allow-unsigned-rpm "$P/DiscScope-linux.rpm" xorg-x11-server-Xvfb > /dev/null;;
 *rhel*|*fedora*) dnf install -y -q "$P/DiscScope-linux.rpm" xorg-x11-server-Xvfb > /dev/null;;
 *arch*) pacman -Syu --noconfirm --quiet xorg-server-xvfb libxcursor libxi libxrandr > /dev/null; tar -C /tmp -xzf "$P/DiscScope-linux.tar.gz"; HOME=/root /tmp/DiscScope/install.sh; PATH=$PATH:/root/.local/bin;;
