@@ -1,7 +1,9 @@
 // Looks at version.txt on GitHub to see if there is a newer DiscScope.
 // It only downloads that one text file. Nothing about the user or their music is sent.
 #pragma once
+#ifdef _WIN32
 #include <winhttp.h>
+#endif
 #include <string>
 #include <vector>
 #ifndef UPDATE_HOST
@@ -10,7 +12,6 @@
 #define UPDATE_PORT 443
 #endif
 #define UPDATE_PAGE L"https://justjinx-afk.github.io/discscope/"
-const UINT MSG_UPDATE = WM_APP + 50;
 
 struct UpdateNews { bool ok = false, newer = false; std::string version; std::vector<std::string> notes; };
 
@@ -34,6 +35,9 @@ static UpdateNews readUpdate(const std::string &file, const std::string &mine) {
     }
     return n;
 }
+#ifndef _WIN32
+static bool fetchUpdate(std::string &out);      // in sdl.cpp
+#else
 static bool fetchUpdate(std::string &out) {
     struct H { HINTERNET h; ~H() { if (h) WinHttpCloseHandle(h); } };
 #ifdef UPDATE_PROXY
@@ -48,9 +52,7 @@ static bool fetchUpdate(std::string &out) {
     DWORD code = 0, z = sizeof code; if (!WinHttpQueryHeaders(r.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, 0, &code, &z, 0) || code != 200) return false;
     char b[2048]; DWORD got; while (out.size() < 32768) { if (!WinHttpReadData(r.h, b, sizeof b, &got)) return false; if (!got) break; out.append(b, got); } return true;
 }
-struct UpdateAsk { HWND wnd; bool byHand; };
-static DWORD WINAPI updateThread(void *p) {
-    UpdateAsk a = *(UpdateAsk *)p; delete (UpdateAsk *)p; std::string f; UpdateNews *n = new UpdateNews; if (fetchUpdate(f)) *n = readUpdate(f, VERSION);
-    if (!PostMessageW(a.wnd, MSG_UPDATE, a.byHand, (LPARAM)n)) delete n; return 0;
+#endif
+static void checkForUpdate(bool byHand) {
+    background([](void *p) { std::string f; UpdateNews *n = new UpdateNews; if (fetchUpdate(f)) *n = readUpdate(f, VERSION); post(MSG_UPDATE, p != 0, n); }, byHand ? (void *)1 : 0);
 }
-static void checkForUpdate(HWND wnd, bool byHand) { HANDLE t = CreateThread(0, 0, updateThread, new UpdateAsk { wnd, byHand }, 0, 0); if (t) CloseHandle(t); }

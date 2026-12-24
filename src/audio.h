@@ -1,29 +1,29 @@
 // CD reading, song decoding and playback.
 #pragma once
-#include <windows.h>
+#include "system.h"
+#ifdef _WIN32
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
-#include <string>
-#include <vector>
-#include <cstdint>
+#endif
 #define STB_VORBIS_HEADER_ONLY
 #include "stb_vorbis.c"
 #define MA_NO_ENCODING
 #define MA_NO_GENERATION
-#define MINIAUDIO_IMPLEMENTATION
+#ifdef _WIN32
+#define MINIAUDIO_IMPLEMENTATION      // elsewhere sound.c holds it
+#endif
 #include "miniaudio.h"
 
-struct Track { std::wstring title, path; wchar_t drive = 0; int num = 0; unsigned start = 0, sectors = 0; bool bad = false; };
-struct Lock { CRITICAL_SECTION c; Lock() { InitializeCriticalSection(&c); } };
-struct Hold { Lock &l; Hold(Lock &x) : l(x) { EnterCriticalSection(&l.c); } ~Hold() { LeaveCriticalSection(&l.c); } };
+struct Track { std::wstring title, path, artist, album; bool read = false; wchar_t drive = 0; int num = 0; unsigned start = 0, sectors = 0; bool bad = false; };
 static Lock driveLock, ringLock;
-enum { MSG_DISC = WM_APP + 1, MSG_ENDED, MSG_FAILED };
 
 // ------------------------------------------------------------ CD drive
 const int SECTOR = 2352, FPS = 588, BLOCK = 20;   // bytes and audio frames in a sector; sectors per read
-#ifdef FAKE_DISC
+#if defined(FAKE_DISC)
 #include "fakedisc.h"
+#elif !defined(_WIN32)
+#include "cdposix.h"
 #else
 static std::wstring cdDrives() {
     std::wstring r; DWORD m = GetLogicalDrives();
@@ -38,8 +38,17 @@ static BOOL cdControl(HANDLE h, DWORD code, void *in, DWORD inLen, void *out, DW
     return DeviceIoControl(h, code, in, inLen, out, outLen, got, 0);
 }
 #endif
+#ifdef _WIN32
+static bool cdGone() { DWORD e = GetLastError(); return e == ERROR_NOT_READY || e == ERROR_MEDIA_CHANGED || e == ERROR_NO_MEDIA_IN_DRIVE || e == ERROR_INVALID_HANDLE; }
+#endif
 
+#ifdef MAC_DISC
+static std::wstring macDrives(); static bool macToc(std::vector<Track> &out);     // in sdl.cpp
+#endif
 static bool readToc(wchar_t d, std::vector<Track> &out) {
+#ifdef MAC_DISC
+    if (d == L'm') return macToc(out);
+#endif
     HANDLE h = cdOpen(d); if (h == INVALID_HANDLE_VALUE) return false;
     BYTE t[804] = {}; DWORD got = 0; BOOL ok;
     { Hold k(driveLock); ok = cdControl(h, 0x24000, 0, 0, t, sizeof t, &got); }   // IOCTL_CDROM_READ_TOC
@@ -77,7 +86,7 @@ struct CdSource : Source {      // read() returns -1 when the disc is gone
         for (int i = 0; i < 3 && !ok; i++) {
             Hold k(driveLock);
             ok = cdControl(h, 0x2403E, &q, sizeof q, o, n * SECTOR, &got) && got == DWORD(n * SECTOR);     // IOCTL_CDROM_RAW_READ
-            if (!ok) { DWORD e = GetLastError(); if (e == ERROR_NOT_READY || e == ERROR_MEDIA_CHANGED || e == ERROR_NO_MEDIA_IN_DRIVE || e == ERROR_INVALID_HANDLE) return -1; }
+            if (!ok && cdGone()) return -1;
         }
         if (ok) bad = 0;
         else { if (++bad > 25) return -1; memset(o, 0, n * SECTOR); }     // scratch: short silence
@@ -85,18 +94,31 @@ struct CdSource : Source {      // read() returns -1 when the disc is gone
     }
 };
 
+#ifdef _WIN32
 struct FileSource : Source {
     ma_decoder d; bool ok;
     FileSource(const std::wstring &p) {
-        ma_decoder_config c = ma_decoder_config_init(ma_format_s16, 2, 44100);
-        ok = ma_decoder_init_file_w(p.c_str(), &c, &d) == MA_SUCCESS;
+        ma_decoder_config c = ma_decoder_config_init(ma_format_s16, 2, 44100); ok = ma_decoder_init_file_w(p.c_str(), &c, &d) == MA_SUCCESS;
+#else
+struct FileSource : Source {        // sdl.cpp opens the file, because phones hand out songs that aren't plain files
+    ma_decoder d; bool ok; void *io;
+    static void *ioOpen(const std::string &p); static void ioClose(void *io);
+    static ma_result ioRead(ma_decoder *d, void *o, size_t n, size_t *got); static ma_result ioSeek(ma_decoder *d, ma_int64 to, ma_seek_origin from);
+    FileSource(const std::wstring &p) {
+        ma_decoder_config c = ma_decoder_config_init(ma_format_s16, 2, 44100); io = ioOpen(toUtf8(p)); ok = io && ma_decoder_init(ioRead, ioSeek, io, &c, &d) == MA_SUCCESS;
+#endif
         ma_uint64 n = 0; if (ok) { ma_decoder_get_length_in_pcm_frames(&d, &n); length = n; }
     }
+#ifdef _WIN32
     ~FileSource() { if (ok) ma_decoder_uninit(&d); }
+#else
+    ~FileSource() { if (ok) ma_decoder_uninit(&d); if (io) ioClose(io); }
+#endif
     void seek(int64_t f) override { ma_decoder_seek_to_pcm_frame(&d, f); }
     int read(int16_t *o, int n) override { ma_uint64 g = 0; ma_decoder_read_pcm_frames(&d, o, n, &g); return int(g); }
 };
 
+#ifdef _WIN32
 struct WinSource : Source {     // M4A, AAC and WMA through the decoders built into Windows
     IMFSourceReader *r = 0; std::vector<int16_t> buf; size_t used = 0; bool end = false;
     WinSource(const std::wstring &p) {
@@ -136,21 +158,37 @@ struct WinSource : Source {     // M4A, AAC and WMA through the decoders built i
     }
 };
 
+#endif
+#ifdef __APPLE__
+void *appleOpen(const char *path, int64_t *length); int appleRead(void *f, int16_t *o, int frames); void appleSeek(void *f, int64_t to); void appleClose(void *f);     // apple.mm
+struct AppleSource : Source {       // M4A and AAC through the decoders built into Apple devices
+    void *r; AppleSource(const std::wstring &p) { r = appleOpen(toUtf8(p).c_str(), &length); }
+    ~AppleSource() { if (r) appleClose(r); }
+    void seek(int64_t f) override { appleSeek(r, f); }
+    int read(int16_t *o, int n) override { return appleRead(r, o, n); }
+};
+#endif
+
 static bool hasExt(const std::wstring &p, const wchar_t *list) {
     size_t d = p.rfind(L'.'); if (d == std::wstring::npos) return false;
     std::wstring e = p.substr(d) + L"."; for (auto &c : e) c = towlower(c);
     return wcsstr(list, e.c_str()) != 0;
 }
 static Source *openTrack(const Track &t) {
-    if (t.drive) { auto s = new CdSource(t); if (s->h != INVALID_HANDLE_VALUE) return s; delete s; return 0; }
+    if (t.drive && t.path.empty()) { auto s = new CdSource(t); if (s->h != INVALID_HANDLE_VALUE) return s; delete s; return 0; }
     if (!hasExt(t.path, L".m4a.aac.wma.mp4.")) { auto s = new FileSource(t.path); if (s->ok) return s; delete s; }
-    auto s = new WinSource(t.path); if (s->r) return s; delete s; return 0;
+#ifdef _WIN32
+    auto s = new WinSource(t.path); if (s->r) return s; delete s;
+#elif defined(__APPLE__)
+    auto s = new AppleSource(t.path); if (s->r) return s; delete s;
+#endif
+    return 0;
 }
 
 // -------------------------------------------------------------- player
 struct Player {
     enum { RING = 44100 * 3, VIEW = 2048 };
-    HWND wnd = 0; ma_device dev; bool devOk = false;
+    ma_device dev; bool devOk = false;
     int16_t ring[RING * 2]; int head = 0, fill = 0;
     Track want; int seq = 0, seekSeq = 0; int64_t seekTo = 0, pos = 0, length = 0;
     bool playing = false, eof = false, told = false, loaded = false; float volume = .9f;
@@ -164,11 +202,11 @@ struct Player {
             view[viewAt] = (s[0] + s[1]) / 65536.f; viewAt = (viewAt + 1) % VIEW;
             o[got * 2] = int16_t(s[0] * volume); o[got * 2 + 1] = int16_t(s[1] * volume);
         }
-        if (playing && eof && !fill && !told) { told = true; PostMessageW(wnd, MSG_ENDED, seq, 0); }
+        if (playing && eof && !fill && !told) { told = true; post(MSG_ENDED, seq, 0); }
         for (; got < n; got++) { o[got * 2] = o[got * 2 + 1] = 0; view[viewAt] = 0; viewAt = (viewAt + 1) % VIEW; }
     }
-    void start(HWND w) {
-        wnd = w; CreateThread(0, 0, [](void *p) -> DWORD { ((Player *)p)->work(); return 0; }, this, 0, 0);
+    void start() {
+        background([](void *p) { ((Player *)p)->work(); }, this);
         ma_device_config c = ma_device_config_init(ma_device_type_playback);
         c.playback.format = ma_format_s16; c.playback.channels = 2; c.sampleRate = 44100; c.dataCallback = callback; c.pUserData = this;
         devOk = ma_device_init(0, &c, &dev) == MA_SUCCESS && ma_device_start(&dev) == MA_SUCCESS;
@@ -179,7 +217,9 @@ struct Player {
     void pause(bool p) { Hold k(ringLock); playing = loaded && !p; }
     void seek(int64_t f) { Hold k(ringLock); if (!loaded) return; if (length && f > length - 44100) f = length - 44100; if (f < 0) f = 0; seekTo = pos = f / FPS * FPS; seekSeq++; clear(); }
     void work() {
+#ifdef _WIN32
         CoInitializeEx(0, COINIT_MULTITHREADED);
+#endif
         Source *src = 0; int mySeq = 0, mySeek = 0; static int16_t buf[BLOCK * FPS * 2];
         for (;;) {
             Track t; int64_t to = -1; bool fresh = false, go = false;
@@ -188,16 +228,16 @@ struct Player {
               else if (seekSeq != mySeek) { mySeek = seekSeq; to = seekTo; } }
             if (fresh) {
                 delete src; src = go ? openTrack(t) : 0;
-                if (go && !src) PostMessageW(wnd, MSG_FAILED, mySeq, 0);
+                if (go && !src) post(MSG_FAILED, mySeq, 0);
                 if (src) { Hold k(ringLock); if (seq == mySeq) length = src->length; }
             }
             if (src && to >= 0) src->seek(to);
             bool room; { Hold k(ringLock); room = !eof && RING - fill >= BLOCK * FPS; }
-            if (!src || !room) { Sleep(8); continue; }
+            if (!src || !room) { nap(8); continue; }
             int n = src->read(buf, BLOCK * FPS);
             Hold k(ringLock);
             if (seq != mySeq || seekSeq != mySeek) continue;        // skipped or seeked meanwhile
-            if (n < 0) { eof = told = true; PostMessageW(wnd, MSG_FAILED, mySeq, 0); }
+            if (n < 0) { eof = told = true; post(MSG_FAILED, mySeq, 0); }
             else if (!n) eof = true;
             for (int i = 0; i < n; i++) { int w = (head + fill) % RING; ring[w * 2] = buf[i * 2]; ring[w * 2 + 1] = buf[i * 2 + 1]; fill++; }
         }
