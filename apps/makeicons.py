@@ -19,3 +19,9 @@ for d, n in {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
     os.makedirs(f"android/app/src/main/res/mipmap-{d}", exist_ok=True); s(tile, n).save(f"android/app/src/main/res/mipmap-{d}/ic_launcher.png")
 s(tile, 256).save("../src/app.ico", sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])
 makelogo.picture().resize((1280, 960), Image.NEAREST).save("logo.png")
+# The pictures in the Windows installer: a blue side with the logo, and the small one at the top
+side = Image.new("RGB", (164, 314))
+for y in range(314):
+    for x in range(164):
+        d = min(1, (((x - 82) / 150) ** 2 + ((y - 120) / 230) ** 2) ** .5); side.putpixel((x, y), (int(100 * (1 - d)), int(100 * (1 - d)), int(30 + 200 * (1 - d))))
+side.paste(s(flat, 120).convert("RGB"), (22, 60)); side.save("windows/side.bmp"); s(flat, 57).convert("RGB").save("windows/top.bmp")

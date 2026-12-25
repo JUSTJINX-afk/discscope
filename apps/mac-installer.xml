@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>DiscScope</title>
+    <welcome file="mac-welcome.html" mime-type="text/html"/>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_localSystem="true"/>
+    <volume-check><allowed-os-versions><os-version min="11.0"/></allowed-os-versions></volume-check>
+    <choices-outline><line choice="app"/></choices-outline>
+    <choice id="app" title="DiscScope"><pkg-ref id="io.github.justjinx-afk.discscope"/></choice>
+    <pkg-ref id="io.github.justjinx-afk.discscope">app.pkg</pkg-ref>
+</installer-gui-script>

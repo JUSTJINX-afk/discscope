@@ -67,13 +67,20 @@ jobs:
           mkdir dmg && cp -R build/Release/DiscScope.app dmg/ && ln -s /Applications dmg/Applications
           codesign --force --deep -s - dmg/DiscScope.app && codesign --verify --strict dmg/DiscScope.app && lipo -archs dmg/DiscScope.app/Contents/MacOS/DiscScope
           hdiutil create -volname DiscScope -srcfolder dmg -ov -format UDZO DiscScope-mac.dmg
+          mkdir root && cp -R dmg/DiscScope.app root/ && pkgbuild --analyze --root root parts.plist && plutil -replace 0.BundleIsRelocatable -bool NO parts.plist      # always goes to Applications
+          pkgbuild --root root --component-plist parts.plist --identifier io.github.justjinx-afk.discscope --version "$(head -1 version.txt)" --install-location /Applications app.pkg
+          productbuild --distribution apps/mac-installer.xml --resources apps --package-path . DiscScope-mac.pkg
+      - name: Install it
+        run: |
+          sudo installer -pkg DiscScope-mac.pkg -target /; ls /Applications | grep DiscScope; codesign --verify --strict /Applications/DiscScope.app
+          [ "$(defaults read /Applications/DiscScope.app/Contents/Info CFBundleShortVersionString | cut -d. -f1,2)" = "$(head -1 version.txt)" ]
       - name: Open it
         run: |
-          dmg/DiscScope.app/Contents/MacOS/DiscScope > mac.log 2>&1 & P=$!
+          /Applications/DiscScope.app/Contents/MacOS/DiscScope > mac.log 2>&1 & P=$!
           sleep 10; screencapture -x mac.png || true; cat mac.log; kill -0 $P
           python3 -m venv v && v/bin/pip install -q pillow && v/bin/python apps/checkpicture.py mac.png || echo '::warning::The Mac picture does not show the player'
       - uses: actions/upload-artifact@v4
-        with: { name: mac, path: DiscScope-mac.dmg }
+        with: { name: mac, path: DiscScope-mac.* }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: picture-mac, path: mac.png }
@@ -175,5 +182,7 @@ jobs:
           V=$(head -n 1 version.txt | tr -d ' \r')
           awk 'NR>1 && !/^-/ {exit} NR>1' version.txt > notes.md
           cp DiscScope.zip DiscScope-windows.zip
+          sudo apt-get update -q && sudo apt-get install -y -q nsis && unzip -o -q DiscScope.zip
+          (cd apps/windows && makensis -V2 -DVERSION=$V -DEXE=$GITHUB_WORKSPACE/DiscScope.exe -DOUT=$GITHUB_WORKSPACE/DiscScope-windows-setup.exe setup.nsi)
           gh release view v$V > /dev/null 2>&1 || gh release create v$V --target "$GITHUB_SHA" --title "DiscScope $V" --notes-file notes.md
-          gh release upload v$V --clobber DiscScope-windows.zip $(find files -type f -name 'DiscScope-*')
+          gh release upload v$V --clobber DiscScope-windows.zip DiscScope-windows-setup.exe $(find files -type f -name 'DiscScope-*')
