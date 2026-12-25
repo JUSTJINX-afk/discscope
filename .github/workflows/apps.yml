@@ -5,7 +5,7 @@ name: Build apps
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, release]     # new versions are built on "release" and go to main once the files are up
     paths: [version.txt, 'src/**', 'apps/**', .github/workflows/apps.yml]
 permissions:
   contents: read

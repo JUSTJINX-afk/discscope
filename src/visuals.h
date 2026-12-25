@@ -63,12 +63,12 @@ struct Visuals {
 
     // Position on the color wheel (0 red, .17 yellow, .33 green, .67 blue), brightness, and how washed out.
     Col col(float h, float v = 1, float white = 0) {
-        h += hue; h = (h - floorf(h)) * 6; int i = int(h); float f = h - i, r = 0, g = 0, b = 0;
+        h += hue + drift; h = (h - floorf(h)) * 6; int i = int(h); float f = h - i, r = 0, g = 0, b = 0;
         switch (i) { case 0: r = 1; g = f; break; case 1: r = 1 - f; g = 1; break; case 2: g = 1; b = f; break; case 3: g = 1 - f; b = 1; break; case 4: r = f; b = 1; break; default: r = 1; b = 1 - f; }
         auto k = [&](float c) { return 255 * v * (c + (1 - c) * white); }; return { k(r), k(g), k(b) };
     }
-    static P p(float x, float y, Col c) { return { int(roundf(x)), int(roundf(y)), 0, 0, c }; }
-    static P polar(float r, float a, Col c, float cx = 158, float cy = 119) { return p(cx + cosf(a) * r, cy + sinf(a) * r, c); }
+    P p(float x, float y, Col c) { return { int(roundf(x + ox)), int(roundf(y + oy)), 0, 0, c }; }
+    P polar(float r, float a, Col c, float cx = 158, float cy = 119) { return p(cx + cosf(a) * r, cy + sinf(a) * r, c); }
     void four(const P &a, const P &b, const P &c, const P &d, Blend m = SOLID) { quad(a, b, c, d, 0, m); }
     void rect(float x, float y, float wd, float ht, Col l, Col r, Blend m = SOLID) { four(p(x, y, l), p(x + wd, y, r), p(x + wd, y + ht, r), p(x, y + ht, l), m); }
     void square(float x, float y, float s, Col c, Blend m = SOLID) { rect(x - s / 2, y - s / 2, s, s, c, c, m); }
@@ -83,8 +83,26 @@ struct Visuals {
     float at(float i) { int a = int(floorf(i)); float f = i - a; a &= WAVE - 1; return w[a] * (1 - f) + w[(a + 1) & (WAVE - 1)] * f; }
     float smooth(int i, int n) { float s = 0; for (int k = -n; k <= n; k++) s += w[std::max(0, std::min(WAVE - 1, i + k))]; return s / (2 * n + 1); }
 
-    void listen(const float *s) {       // s: the newest 1024 samples
-        static float re[1024], im[1024]; float big = 0;
+    // With no sound for 3 seconds, a slow made-up wave takes over, the colours turn and the picture moves a few
+    // pixels every 30 seconds, so a pattern left on the screen doesn't burn in. It fades away as soon as there is sound.
+    float idle = 0, ox = 0, oy = 0, drift = 0; int quiet = 0, resting = 0;
+    void rest(const float *s, float *out) {
+        float big = 0; for (int i = 0; i < 1024; i++) big = std::max(big, fabsf(s[i]));
+        quiet = big > .0004f ? 0 : std::min(quiet + 1, 1000); idle = std::max(0.f, std::min(1.f, idle + (quiet > 90 ? .012f : -.08f)));
+        memcpy(out, s, 1024 * sizeof *s);
+        if (idle > 0) {
+            static const float F[7] = { 1.7f, 3.9f, 7.3f, 17, 47, 110, 150 }, A[7] = { .4f, .3f, .22f, .1f, .035f, .012f, .008f }, V[7] = { .031f, -.043f, .057f, .071f, -.083f, .11f, .13f }; float t = float(resting++);
+            for (int k = 0; k < 7; k++) { float a = A[k] * peak * .5f * idle * (.55f + .45f * sinf(t * (.011f + k * .0037f) + k)), ph = fmodf(t * V[k], 2 * PI); for (int i = 0; i < 1024; i++) out[i] += a * sinf(2 * PI * F[k] * i / 1024 + ph); }
+            drift += 1 / 1800.f; if (drift > .5f) drift -= 1;      // once around the colour wheel a minute
+        }
+        else resting = 0;
+        if (quiet <= 90) drift *= .92f;
+        bool tall = scene == 0 || scene == 15 || scene == 19;      // these reach the top and bottom, so they only go sideways
+        int n = resting / 900 + 1; auto walk = [&](int by, int most) { int span = most * 2 / by, k = (n + span / 2) % (span * 2); return float((k < span ? k : span * 2 - k) * by - most); };      // back and forth
+        ox = idle * walk(4, 20); oy = tall ? 0 : idle * walk(3, 18);
+    }
+    void listen(const float *now) {     // now: the newest 1024 samples
+        static float re[1024], im[1024], s[1024]; float big = 0; rest(now, s);
         for (int i = 0; i < 1024; i++) { int r = 0; for (int b = 0; b < 10; b++) r |= (i >> b & 1) << (9 - b); re[r] = s[i] * (.5f - .5f * cosf(2 * PI * i / 1023)); im[r] = 0; big = std::max(big, fabsf(s[i])); }
         for (int n = 2; n <= 1024; n *= 2) for (int k = 0; k < n / 2; k++) {
             float c = cosf(-2 * PI * k / n), q = sinf(-2 * PI * k / n);

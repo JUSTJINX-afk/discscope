@@ -1,3 +1,5 @@
+2.5
+- With no music, the visuals keep moving so they don't burn into your screen
 2.4
 - Windows and Mac now come with a real installer
 - The visuals draw faster
