@@ -168,7 +168,7 @@ jobs:
 
   release:
     needs: [linux, mac, ios, android]
-    if: "!cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && contains(github.event.head_commit.message, '[release]')"
+    if: "!cancelled() && contains('success skipped', needs.linux.result) && contains('success skipped', needs.mac.result) && contains('success skipped', needs.ios.result) && contains('success skipped', needs.android.result) && contains(github.event.head_commit.message, '[release]')"
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -180,6 +180,9 @@ jobs:
         with: { path: files }
       - run: |
           V=$(head -n 1 version.txt | tr -d ' \r')
+          if ! gh release view v$V > /dev/null 2>&1; then      # a new version needs every file, or the website's links break
+            for f in mac.dmg mac.pkg iphone-ipad.ipa android.apk linux.AppImage linux.deb linux.rpm linux.flatpak linux.tar.gz; do [ -n "$(find files -name DiscScope-$f)" ] || { echo "::error::DiscScope-$f is missing"; exit 1; }; done
+          fi
           awk 'NR>1 && !/^-/ {exit} NR>1' version.txt > notes.md
           cp DiscScope.zip DiscScope-windows.zip
           sudo apt-get update -q && sudo apt-get install -y -q nsis && unzip -o -q DiscScope.zip
