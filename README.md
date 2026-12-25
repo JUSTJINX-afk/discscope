@@ -14,7 +14,7 @@ Setup steps are on the [website](https://justjinx-afk.github.io/discscope/#start
 
 DiscScope reads [version.txt](version.txt) from this repository each time it opens. If there's a newer version, a box shows what's new. **Update** opens the download page. It only downloads that small text file, and it doesn't send anything about you or your music.
 
-To release a version, add its number and `- what's new` lines to the top of `version.txt`, build, replace `DiscScope.zip`, and push with `[release]` in the commit message. GitHub then builds the other versions and publishes them.
+To release a version, add its number and `- what's new` lines to the top of `version.txt`, build, replace `DiscScope.zip`, and push to the `release` branch with `[release]` in the commit message. GitHub then builds the other versions and publishes them. After that, merge `release` into `main`, which is what tells people about the update.
 
 ## Building it
 
